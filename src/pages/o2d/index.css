@@ -1,0 +1,55 @@
+/*
+ * O2D module styles (MasterDashboard).
+ * The original O2D project used Tailwind v4 (`@import "tailwindcss"`, `@utility`).
+ * MasterDashboard compiles Tailwind v3 from src/**, so Tailwind itself is not imported here,
+ * and the page-wide body / #root / scrollbar styles are scoped to the `.o2d-root` wrapper
+ * so they only apply inside the O2D module.
+ */
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800;900&display=swap');
+
+.o2d-root {
+  --brand-sarthak: #a81b1e;
+  --brand-jsw: #2563eb;
+  --brand-essar: #d97706;
+
+  background-color: #f8fafc;
+  color: #0f172a;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* O2D screens use min-h-screen; inside the master layout "screen" = the module area below the master navbar */
+.o2d-root .min-h-screen {
+  min-height: 100%;
+}
+
+/* Custom Scrollbar */
+.o2d-root ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.o2d-root ::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+.o2d-root ::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+.o2d-root ::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Horizontal scroll rows (tabs, firm switcher) without a visible scrollbar */
+.o2d-root .no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.o2d-root .no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.o2d-root .scrollbar-none {
+  scrollbar-width: none;
+}
+.o2d-root .scrollbar-none::-webkit-scrollbar {
+  display: none;
+}

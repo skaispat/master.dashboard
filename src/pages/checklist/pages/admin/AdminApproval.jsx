@@ -1,7 +1,9 @@
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { supabase } from "../../supabase"
 import AdminLayout from "../../components/layout/AdminLayout"
+import { exportApprovalPdf, ExportCancelledError } from "../../utils/approvalPdfExport"
 import {
+    FileDown,
     CheckCircle2,
     XCircle,
     Eye,
@@ -12,7 +14,9 @@ import {
     ChevronLeft,
     ChevronRight,
     ChevronsLeft,
-    ChevronsRight
+    ChevronsRight,
+    Download,
+    ExternalLink
 } from "lucide-react"
 
 export default function AdminApproval() {
@@ -28,10 +32,77 @@ export default function AdminApproval() {
     const [activeTab, setActiveTab] = useState("pending")
     const [filterDept, setFilterDept] = useState("all")
     const [filterStaff, setFilterStaff] = useState("all")
+    // Submission date range (YYYY-MM-DD, IST); applied server-side
+    const [startDate, setStartDate] = useState("")
+    const [endDate, setEndDate] = useState("")
+    const fetchIdRef = useRef(0)
 
     // Pagination
     const [currentPage, setCurrentPage] = useState(1)
     const itemsPerPage = 10
+
+    // PDF Export: exports exactly the rows visible with the current tab and filters (all pages)
+    const MAX_EXPORT_TASKS = 300
+    const [exporting, setExporting] = useState(false)
+    const [exportProgress, setExportProgress] = useState("")
+    const exportCancelRef = useRef({ cancelled: false })
+    const tabLabel = activeTab === "pending" ? "Pending Approval" : activeTab.charAt(0).toUpperCase() + activeTab.slice(1)
+
+    // Stop any running export if the page unmounts
+    useEffect(() => () => { exportCancelRef.current.cancelled = true }, [])
+
+    const handleExportPdf = async () => {
+        if (exporting) return
+        const rows = [...filteredTasks]
+        if (rows.length === 0) {
+            alert("No tasks to export. Adjust the filters and try again.")
+            return
+        }
+        if (rows.length > MAX_EXPORT_TASKS) {
+            alert(`There are ${rows.length} tasks in this view. Please narrow the filters to ${MAX_EXPORT_TASKS} tasks or fewer before exporting.`)
+            return
+        }
+
+        const token = { cancelled: false }
+        exportCancelRef.current = token
+        const isCancelled = () => token.cancelled
+
+        setExporting(true)
+        setExportProgress("Preparing…")
+        try {
+            const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })
+            const result = await exportApprovalPdf({
+                tasks: rows,
+                title: "Admin Approval Report",
+                meta: [
+                    ["Status", tabLabel],
+                    ...(startDate || endDate ? [["Submission date range", `${startDate ? formatDate(startDate) : "Beginning"} to ${endDate ? formatDate(endDate) : "Today"}`]] : []),
+                    ...(filterDept !== "all" ? [["Department", filterDept]] : []),
+                    ...(filterStaff !== "all" ? [["Staff", filterStaff]] : []),
+                    ["Total tasks", String(rows.length)]
+                ],
+                fileName: startDate || endDate
+                    ? `admin-approval_${activeTab}_${startDate || "start"}_to_${endDate || today}.pdf`
+                    : `admin-approval_${activeTab}_${today}.pdf`,
+                isCancelled,
+                onProgress: (stage, done, total) => {
+                    if (!isCancelled()) setExportProgress(total ? `${done}/${total}` : "Preparing…")
+                }
+            })
+            if (!isCancelled() && result?.failedImages > 0) {
+                alert(`PDF downloaded, but ${result.failedImages} image(s) could not be loaded and are shown as placeholders.`)
+            }
+        } catch (err) {
+            if (err instanceof ExportCancelledError || isCancelled()) return
+            console.error("PDF export failed:", err)
+            alert(`Export failed: ${err?.message || "Unknown error"}`)
+        } finally {
+            if (exportCancelRef.current === token) {
+                setExporting(false)
+                setExportProgress("")
+            }
+        }
+    }
 
     useEffect(() => {
         setFilterDept("all")
@@ -44,10 +115,17 @@ export default function AdminApproval() {
     }, [filterDept, filterStaff])
 
     useEffect(() => {
+        // Ignore an incomplete range (e.g. From picked but To still invalid)
+        if (startDate && endDate && startDate > endDate) return
         fetchTasks()
-    }, [activeTab])
+    }, [activeTab, startDate, endDate])
+
+    useEffect(() => {
+        setCurrentPage(1)
+    }, [startDate, endDate])
 
     const fetchTasks = async () => {
+        const fetchId = ++fetchIdRef.current // ignore responses from older requests
         try {
             setLoading(true)
             let query = supabase
@@ -55,10 +133,16 @@ export default function AdminApproval() {
                 .select("*")
                 .neq("freq", "one-time")
 
+            // Submission date range: IST day boundaries converted to UTC
+            if (startDate) query = query.gte("actual", new Date(`${startDate}T00:00:00+05:30`).toISOString())
+            if (endDate) query = query.lte("actual", new Date(`${endDate}T23:59:59.999+05:30`).toISOString())
+            const hasDateRange = !!(startDate || endDate)
+
             if (activeTab === 'pending') {
                 query = query.eq("status", "pending_approval")
             } else if (activeTab === 'approved') {
-                query = query.eq("status", "Yes").limit(50) // Limit to recent 50 to avoid fetch overload
+                // Without a date range, only the recent 50 to avoid fetch overload
+                query = query.eq("status", "Yes").limit(hasDateRange ? 1000 : 50)
             } else if (activeTab === 'rejected') {
                 query = query.eq("status", "rejected")
             }
@@ -66,11 +150,12 @@ export default function AdminApproval() {
             const { data, error } = await query.order("actual", { ascending: false })
 
             if (error) throw error
+            if (fetchId !== fetchIdRef.current) return
             setTasks(data || [])
         } catch (error) {
-            console.error("Error fetching tasks:", error)
+            if (fetchId === fetchIdRef.current) console.error("Error fetching tasks:", error)
         } finally {
-            setLoading(false)
+            if (fetchId === fetchIdRef.current) setLoading(false)
         }
     }
 
@@ -126,15 +211,496 @@ export default function AdminApproval() {
         }
     }
 
+    // Format any DB date/timestamp in IST (Asia/Kolkata), regardless of the viewer's browser timezone
     const formatDate = (dateString) => {
         if (!dateString) return "N/A"
-        return new Date(dateString).toLocaleDateString("en-GB", {
+        const raw = String(dateString).trim()
+
+        // Pure date (e.g. "2026-11-21") — no time component, show date only
+        if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+            const [y, m, d] = raw.split("-").map(Number)
+            return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", {
+                timeZone: "UTC",
+                day: "2-digit",
+                month: "short",
+                year: "numeric"
+            })
+        }
+
+        // Timestamps without an explicit offset are stored as UTC — mark them as such
+        const hasTz = /([zZ]|[+-]\d{2}(:?\d{2})?)$/.test(raw)
+        const parsed = new Date(hasTz ? raw : raw.replace(" ", "T") + "Z")
+        if (isNaN(parsed.getTime())) return raw
+
+        return parsed.toLocaleString("en-GB", {
+            timeZone: "Asia/Kolkata",
             day: "2-digit",
             month: "short",
             year: "numeric",
             hour: "2-digit",
-            minute: "2-digit"
+            minute: "2-digit",
+            hour12: true
         })
+    }
+
+    const formatDoers = (doers) => {
+        if (Array.isArray(doers)) return doers.filter(Boolean).join(", ")
+        return doers || ""
+    }
+
+    // Utility: escape strings to prevent XSS vulnerabilities in dynamic tab documents
+    const escapeHtml = (str) => {
+        if (str == null) return ""
+        return String(str)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#039;")
+    }
+
+    // Utility: extract clean, safe filename from URL
+    const getSafeFilename = (rawUrl, fallbackName) => {
+        try {
+            const parsed = new URL(rawUrl)
+            const name = parsed.pathname.split("/").pop()
+            return name ? decodeURIComponent(name) : fallbackName
+        } catch {
+            return (rawUrl || "").split("/").pop()?.split("?")[0]?.split("#")[0] || fallbackName
+        }
+    }
+
+    const handleDownloadImage = async (url, taskId, index) => {
+        try {
+            const response = await fetch(url);
+            let blob = await response.blob();
+            const cleanUrl = url.toLowerCase().split('?')[0];
+            const isHeic = cleanUrl.endsWith('.heic') || cleanUrl.endsWith('.heif') || cleanUrl.includes('.heic') || cleanUrl.includes('.heif');
+            if (isHeic) {
+                try {
+                    const { heicTo } = await import("heic-to");
+                    const converted = await heicTo({ blob, type: "image/jpeg", quality: 0.9 });
+                    blob = converted;
+                } catch (convErr) {
+                    console.warn("HEIC conversion for download failed, downloading original:", convErr);
+                }
+            }
+            const blobUrl = window.URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = blobUrl;
+            const safeName = getSafeFilename(url, `task_${taskId}_image_${index + 1}.jpg`);
+            link.download = safeName.replace(/\.(heic|heif)$/i, ".jpg");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            window.URL.revokeObjectURL(blobUrl);
+        } catch (error) {
+            console.error("Error downloading image:", error);
+            window.open(url, '_blank');
+        }
+    }
+
+    const handleViewImageInNewTab = async (url, task, index) => {
+        if (!url) return;
+
+        // 1. Open new tab synchronously on click to prevent pop-up blocker
+        const newTab = window.open('', '_blank');
+        if (!newTab) {
+            window.open(url, '_blank');
+            return;
+        }
+
+        const rawTitle = task?.task_title || "Task Proof";
+        const safeTitle = escapeHtml(rawTitle);
+        const taskIdStr = task?.task_id ? `#${task.task_id}` : "";
+        const safeTaskId = escapeHtml(taskIdStr);
+        const cleanUrl = url.toLowerCase().split('?')[0];
+        const isPdf = cleanUrl.endsWith('.pdf');
+        let isHeic = cleanUrl.endsWith('.heic') || cleanUrl.endsWith('.heif') || cleanUrl.includes('.heic') || cleanUrl.includes('.heif');
+
+        // 2. Initial loading state in the new tab
+        try {
+            newTab.document.write(`
+                <!DOCTYPE html>
+                <html lang="en">
+                <head>
+                    <meta charset="UTF-8">
+                    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                    <title>${safeTitle} - Proof Image ${index + 1}</title>
+                    <style>
+                        body {
+                            margin: 0;
+                            background: #0b0f19;
+                            color: #f1f5f9;
+                            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+                            display: flex;
+                            flex-direction: column;
+                            align-items: center;
+                            justify-content: center;
+                            min-height: 100vh;
+                        }
+                        .spinner {
+                            border: 3px solid rgba(255, 255, 255, 0.1);
+                            border-top: 3px solid #ef4444;
+                            border-radius: 50%;
+                            width: 38px;
+                            height: 38px;
+                            animation: spin 0.8s linear infinite;
+                            margin-bottom: 16px;
+                        }
+                        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+                        .msg { font-size: 14px; color: #94a3b8; font-weight: 500; }
+                    </style>
+                </head>
+                <body>
+                    <div class="spinner"></div>
+                    <div class="msg" id="status-msg">${isHeic ? "Converting iPhone HEIC image for preview..." : "Loading image..."}</div>
+                </body>
+                </html>
+            `);
+            newTab.document.close();
+        } catch (e) {
+            console.warn("Could not write initial tab state:", e);
+        }
+
+        let blobUrlToRevoke = null;
+
+        try {
+            // 3. Fetch as blob to strip server Content-Disposition: attachment header
+            const response = await fetch(url);
+            if (!response.ok) throw new Error(`HTTP error ${response.status}: Failed to fetch image`);
+
+            let blob = await response.blob();
+
+            // If user closed tab while fetching, abort cleanly
+            if (newTab.closed) return;
+
+            // PDF handling: open in browser PDF engine
+            if (blob.type === 'application/pdf' || isPdf) {
+                const pdfBlobUrl = URL.createObjectURL(blob);
+                blobUrlToRevoke = pdfBlobUrl;
+                newTab.location.href = pdfBlobUrl;
+                return;
+            }
+
+            // 4. Inspect binary magic bytes if not detected by extension
+            if (!isHeic) {
+                const mime = (blob.type || "").toLowerCase();
+                if (mime.includes('heic') || mime.includes('heif')) {
+                    isHeic = true;
+                } else if (blob.size >= 16) {
+                    try {
+                        const head = await blob.slice(0, 64).arrayBuffer();
+                        const headStr = new TextDecoder("ascii").decode(head);
+                        if (headStr.includes("ftyp")) {
+                            const brands = ["heic", "heix", "hevc", "hevx", "mif1", "msf1", "heif", "heim", "heis"];
+                            if (brands.some(b => headStr.includes(b))) {
+                                isHeic = true;
+                            }
+                        }
+                    } catch { }
+                }
+            }
+
+            // 5. HEIC Conversion (heic-to with heic2any fallback)
+            if (isHeic) {
+                if (!newTab.closed) {
+                    const msgEl = newTab.document.getElementById('status-msg');
+                    if (msgEl) msgEl.textContent = "Converting iPhone HEIC image for preview...";
+                }
+
+                let convertedBlob = null;
+                try {
+                    const { heicTo } = await import("heic-to");
+                    convertedBlob = await heicTo({
+                        blob: blob,
+                        type: "image/jpeg",
+                        quality: 0.9
+                    });
+                } catch (err1) {
+                    try {
+                        const heic2anyModule = await import("heic2any");
+                        const heic2any = heic2anyModule.default || heic2anyModule;
+                        const typedBlob = (blob.type && (blob.type.includes("heic") || blob.type.includes("heif")))
+                            ? blob
+                            : new Blob([blob], { type: "image/heic" });
+                        const res = await heic2any({
+                            blob: typedBlob,
+                            toType: "image/jpeg",
+                            quality: 0.88
+                        });
+                        convertedBlob = Array.isArray(res) ? res[0] : res;
+                    } catch (err2) {
+                        console.error("HEIC conversion error:", err2);
+                    }
+                }
+
+                if (convertedBlob) {
+                    blob = convertedBlob;
+                }
+            }
+
+            if (newTab.closed) return;
+
+            const blobUrl = URL.createObjectURL(blob);
+            blobUrlToRevoke = blobUrl;
+
+            // Clean, safe filename for download
+            const rawFilename = getSafeFilename(url, `task_${task?.task_id || 'proof'}_image_${index + 1}.jpg`);
+            const downloadFilename = escapeHtml(rawFilename.replace(/\.(heic|heif)$/i, ".jpg"));
+
+            // Memory cleanup: revoke blob URL when tab is closed
+            try {
+                newTab.addEventListener('pagehide', () => {
+                    try { URL.revokeObjectURL(blobUrl); } catch { }
+                }, { once: true });
+            } catch { }
+
+            // 6. Render complete modern image viewer in the new tab
+            newTab.document.open();
+            newTab.document.write(`
+                <!DOCTYPE html>
+                <html lang="en">
+                <head>
+                    <meta charset="UTF-8">
+                    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                    <title>${safeTitle} ${safeTaskId ? '(' + safeTaskId + ')' : ''} - Image ${index + 1}</title>
+                    <style>
+                        * { box-sizing: border-box; }
+                        body {
+                            margin: 0;
+                            padding: 0;
+                            background: #0b0f19;
+                            color: #f1f5f9;
+                            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+                            height: 100vh;
+                            display: flex;
+                            flex-direction: column;
+                            overflow: hidden;
+                            user-select: none;
+                        }
+                        header {
+                            height: 54px;
+                            background: rgba(15, 23, 42, 0.9);
+                            backdrop-filter: blur(8px);
+                            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+                            display: flex;
+                            align-items: center;
+                            justify-content: space-between;
+                            padding: 0 18px;
+                            z-index: 10;
+                            flex-shrink: 0;
+                        }
+                        .title-wrap {
+                            display: flex;
+                            align-items: center;
+                            gap: 10px;
+                            overflow: hidden;
+                        }
+                        .task-title {
+                            font-size: 14px;
+                            font-weight: 600;
+                            color: #f8fafc;
+                            white-space: nowrap;
+                            overflow: hidden;
+                            text-overflow: ellipsis;
+                            max-width: 50vw;
+                        }
+                        .task-badge {
+                            background: rgba(153, 27, 27, 0.2);
+                            color: #f87171;
+                            border: 1px solid rgba(153, 27, 27, 0.4);
+                            font-size: 11px;
+                            font-weight: 600;
+                            padding: 2px 8px;
+                            border-radius: 9999px;
+                        }
+                        .actions {
+                            display: flex;
+                            align-items: center;
+                            gap: 8px;
+                        }
+                        .btn {
+                            background: rgba(255, 255, 255, 0.08);
+                            border: 1px solid rgba(255, 255, 255, 0.12);
+                            color: #e2e8f0;
+                            font-size: 12px;
+                            font-weight: 500;
+                            padding: 6px 12px;
+                            border-radius: 6px;
+                            cursor: pointer;
+                            display: inline-flex;
+                            align-items: center;
+                            gap: 6px;
+                            text-decoration: none;
+                            transition: all 0.15s ease;
+                        }
+                        .btn:hover {
+                            background: rgba(255, 255, 255, 0.15);
+                            color: #ffffff;
+                        }
+                        .btn-download {
+                            background: #991b1b;
+                            border-color: #7f1d1d;
+                            color: #ffffff;
+                        }
+                        .btn-download:hover {
+                            background: #b91c1c;
+                        }
+                        .canvas-wrap {
+                            flex: 1;
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                            overflow: auto;
+                            padding: 16px;
+                            position: relative;
+                            touch-action: pan-x pan-y pinch-zoom;
+                        }
+                        img {
+                            max-width: 95vw;
+                            max-height: calc(100vh - 86px);
+                            object-fit: contain;
+                            border-radius: 8px;
+                            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);
+                            transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+                            cursor: zoom-in;
+                        }
+                        img.zoomed {
+                            max-width: none;
+                            max-height: none;
+                            cursor: zoom-out;
+                            transform-origin: center center;
+                        }
+                    </style>
+                </head>
+                <body>
+                    <header>
+                        <div class="title-wrap" title="${safeTitle}">
+                            <span class="task-title">${safeTitle}</span>
+                            ${safeTaskId ? `<span class="task-badge">${safeTaskId}</span>` : ''}
+                            <span style="font-size: 12px; color: #94a3b8;">Image ${index + 1}</span>
+                        </div>
+                        <div class="actions">
+                            <button class="btn" id="rotate-btn" title="Rotate 90° (R)">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+                                Rotate
+                            </button>
+                            <button class="btn" id="zoom-btn" title="Toggle Zoom (Z)">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+                                Zoom
+                            </button>
+                            <a class="btn btn-download" href="${blobUrl}" download="${downloadFilename}">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                                Download
+                            </a>
+                        </div>
+                    </header>
+                    <div class="canvas-wrap" id="stage">
+                        <img id="view-img" src="${blobUrl}" alt="${safeTitle}" />
+                    </div>
+                    <script>
+                        let rotation = 0;
+                        let zoomed = false;
+                        const img = document.getElementById('view-img');
+                        const rotateBtn = document.getElementById('rotate-btn');
+                        const zoomBtn = document.getElementById('zoom-btn');
+
+                        function updateTransform() {
+                            img.style.transform = 'rotate(' + rotation + 'deg) ' + (zoomed ? 'scale(1.8)' : 'scale(1)');
+                        }
+
+                        rotateBtn.addEventListener('click', () => {
+                            rotation = (rotation + 90) % 360;
+                            updateTransform();
+                        });
+
+                        zoomBtn.addEventListener('click', () => {
+                            zoomed = !zoomed;
+                            img.classList.toggle('zoomed', zoomed);
+                            updateTransform();
+                        });
+
+                        img.addEventListener('click', () => {
+                            zoomed = !zoomed;
+                            img.classList.toggle('zoomed', zoomed);
+                            updateTransform();
+                        });
+
+                        window.addEventListener('keydown', (e) => {
+                            if (e.key === 'r' || e.key === 'R') {
+                                rotation = (rotation + 90) % 360;
+                                updateTransform();
+                            } else if (e.key === 'z' || e.key === 'Z') {
+                                zoomed = !zoomed;
+                                img.classList.toggle('zoomed', zoomed);
+                                updateTransform();
+                            } else if (e.key === 'Escape') {
+                                window.close();
+                            }
+                        });
+                    <\/script>
+                </body>
+                </html>
+            `);
+            newTab.document.close();
+        } catch (fetchErr) {
+            console.error("Error opening image in new tab:", fetchErr);
+            if (blobUrlToRevoke) {
+                try { URL.revokeObjectURL(blobUrlToRevoke); } catch { }
+            }
+            if (newTab && !newTab.closed) {
+                try {
+                    newTab.document.open();
+                    newTab.document.write(`
+                        <!DOCTYPE html>
+                        <html lang="en">
+                        <head>
+                            <meta charset="UTF-8">
+                            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                            <title>Preview Error</title>
+                            <style>
+                                body {
+                                    margin: 0;
+                                    background: #0b0f19;
+                                    color: #f1f5f9;
+                                    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+                                    display: flex;
+                                    flex-direction: column;
+                                    align-items: center;
+                                    justify-content: center;
+                                    min-height: 100vh;
+                                    text-align: center;
+                                    padding: 24px;
+                                }
+                                h2 { font-size: 18px; margin: 0 0 8px 0; color: #f87171; }
+                                p { font-size: 13px; color: #94a3b8; margin: 0 0 20px 0; max-width: 380px; }
+                                .btn {
+                                    background: #991b1b;
+                                    color: white;
+                                    border: none;
+                                    padding: 10px 20px;
+                                    border-radius: 8px;
+                                    font-size: 13px;
+                                    font-weight: 500;
+                                    text-decoration: none;
+                                    cursor: pointer;
+                                }
+                            </style>
+                        </head>
+                        <body>
+                            <h2>Could not stream image inline</h2>
+                            <p>Directly access the server file or check your connection.</p>
+                            <a class="btn" href="${escapeHtml(url)}" target="_self">Open Direct File URL</a>
+                        </body>
+                        </html>
+                    `);
+                    newTab.document.close();
+                } catch {
+                    newTab.location.href = url;
+                }
+            }
+        }
     }
 
     const uniqueDepartments = [...new Set(tasks.map(t => t.department))].filter(Boolean).sort()
@@ -152,19 +718,67 @@ export default function AdminApproval() {
         currentPage * itemsPerPage
     )
 
+
     return (
         <AdminLayout>
             <div className="max-w-7xl mx-auto space-y-8 animate-in fade-in duration-500">
 
                 {/* Header */}
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight text-gray-900 flex items-center gap-3">
-                        <FileCheck className="h-8 w-8 text-[#991B1B]" />
-                        Admin Approval
-                    </h1>
-                    <p className="text-gray-500 mt-1">
-                        Review tasks completed by users.
-                    </p>
+                <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+                    <div>
+                        <h1 className="text-2xl font-bold tracking-tight text-gray-900 flex items-center gap-3">
+                            <FileCheck className="h-8 w-8 text-[#991B1B]" />
+                            Admin Approval
+                        </h1>
+                        <p className="text-gray-500 mt-1">
+                            Review tasks completed by users.
+                        </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        {/* Submission date range filter */}
+                        <div className="flex items-center gap-2 bg-white rounded-lg border border-gray-200 shadow-sm px-2 py-1.5">
+                            <Calendar className="h-4 w-4 text-gray-400 shrink-0" />
+                            <input
+                                type="date"
+                                value={startDate}
+                                max={endDate || undefined}
+                                onChange={(e) => setStartDate(e.target.value)}
+                                aria-label="From date"
+                                title="Submitted from"
+                                className="text-sm text-gray-700 bg-transparent outline-none w-[8.5rem]"
+                            />
+                            <span className="text-xs text-gray-400">to</span>
+                            <input
+                                type="date"
+                                value={endDate}
+                                min={startDate || undefined}
+                                onChange={(e) => setEndDate(e.target.value)}
+                                aria-label="To date"
+                                title="Submitted to"
+                                className="text-sm text-gray-700 bg-transparent outline-none w-[8.5rem]"
+                            />
+                            {(startDate || endDate) && (
+                                <button
+                                    type="button"
+                                    onClick={() => { setStartDate(""); setEndDate("") }}
+                                    className="p-1 text-gray-400 hover:text-[#991B1B] hover:bg-red-50 rounded transition-colors"
+                                    title="Clear date range"
+                                >
+                                    <XCircle className="h-4 w-4" />
+                                </button>
+                            )}
+                        </div>
+                        <button
+                            type="button"
+                            onClick={handleExportPdf}
+                            disabled={exporting || loading}
+                            title={`Export ${filteredTasks.length} visible task(s) to PDF`}
+                            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#991B1B] hover:bg-[#7f1d1d] rounded-lg shadow-sm transition-colors disabled:opacity-70 disabled:cursor-wait"
+                        >
+                            {exporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+                            {exporting ? `Exporting ${exportProgress}` : "Export PDF"}
+                        </button>
+                    </div>
                 </div>
 
                 {/* Unified Toolbar: Tabs & Filters */}
@@ -187,11 +801,11 @@ export default function AdminApproval() {
 
                     {/* Filters */}
                     {tasks.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-2 w-full xl:w-auto px-1">
+                        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full xl:w-auto px-1">
                             <select
                                 value={filterDept}
                                 onChange={(e) => setFilterDept(e.target.value)}
-                                className="h-10 pl-3 pr-8 text-sm bg-gray-50 border-0 ring-1 ring-gray-200 rounded-lg focus:ring-2 focus:ring-[#991B1B]/10 focus:bg-white transition-all cursor-pointer min-w-[160px]"
+                                className="h-10 pl-3 pr-8 text-sm bg-gray-50 border-0 ring-1 ring-gray-200 rounded-lg focus:ring-2 focus:ring-[#991B1B]/10 focus:bg-white transition-all cursor-pointer w-full sm:w-auto sm:min-w-[160px]"
                             >
                                 <option value="all">All Departments</option>
                                 {uniqueDepartments.map(dept => (
@@ -201,7 +815,7 @@ export default function AdminApproval() {
                             <select
                                 value={filterStaff}
                                 onChange={(e) => setFilterStaff(e.target.value)}
-                                className="h-10 pl-3 pr-8 text-sm bg-gray-50 border-0 ring-1 ring-gray-200 rounded-lg focus:ring-2 focus:ring-[#991B1B]/10 focus:bg-white transition-all cursor-pointer min-w-[160px]"
+                                className="h-10 pl-3 pr-8 text-sm bg-gray-50 border-0 ring-1 ring-gray-200 rounded-lg focus:ring-2 focus:ring-[#991B1B]/10 focus:bg-white transition-all cursor-pointer w-full sm:w-auto sm:min-w-[160px]"
                             >
                                 <option value="all">All Staff</option>
                                 {uniqueStaff.map(staff => (
@@ -214,7 +828,7 @@ export default function AdminApproval() {
                                         setFilterDept("all")
                                         setFilterStaff("all")
                                     }}
-                                    className="ml-2 px-3 py-2 text-xs font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-lg transition-colors whitespace-nowrap"
+                                    className="col-span-2 sm:col-span-1 sm:ml-2 px-3 py-2 text-xs font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-lg transition-colors whitespace-nowrap text-center"
                                 >
                                     Reset
                                 </button>
@@ -251,6 +865,7 @@ export default function AdminApproval() {
                                     <tr>
                                         <th className="px-6 py-4">Task Details</th>
                                         <th className="px-6 py-4">User</th>
+                                        {activeTab === 'pending' && <th className="px-6 py-4">Doer Name</th>}
                                         <th className="px-6 py-4">Department</th>
                                         <th className="px-6 py-4">Area</th>
                                         <th className="px-6 py-4">Start Date</th>
@@ -281,6 +896,11 @@ export default function AdminApproval() {
                                                     {task.name}
                                                 </span>
                                             </td>
+                                            {activeTab === 'pending' && (
+                                                <td className="px-6 py-4 align-top whitespace-nowrap text-gray-700">
+                                                    {formatDoers(task.doers_name) || <span className="text-gray-400 text-xs italic">-</span>}
+                                                </td>
+                                            )}
                                             <td className="px-6 py-4 align-top whitespace-nowrap text-gray-600">
                                                 {task.department}
                                             </td>
@@ -288,9 +908,16 @@ export default function AdminApproval() {
                                                 {task.location}
                                             </td>
                                             <td className="px-6 py-4 align-top whitespace-nowrap text-gray-600">
-                                                <div className="flex items-center gap-1.5">
-                                                    <Calendar className="w-3.5 h-3.5 text-gray-400" />
-                                                    {formatDate(task.task_start_date)}
+                                                <div className="flex flex-col gap-1">
+                                                    <div className="flex items-center gap-1.5">
+                                                        <Calendar className="w-3.5 h-3.5 text-gray-400" />
+                                                        {formatDate(task.task_start_date)}
+                                                    </div>
+                                                    {task.target_date && (
+                                                        <div className="text-xs text-[#991B1B] font-medium">
+                                                            Target: {formatDate(task.target_date)}
+                                                        </div>
+                                                    )}
                                                 </div>
                                             </td>
                                             <td className="px-6 py-4 align-top whitespace-nowrap text-gray-600">
@@ -303,16 +930,28 @@ export default function AdminApproval() {
                                                 {task.uploaded_image ? (
                                                     <div className="flex flex-col gap-1.5">
                                                         {task.uploaded_image.split(',').filter(Boolean).map((url, index) => (
-                                                            <a
-                                                                key={index}
-                                                                href={url}
-                                                                target="_blank"
-                                                                rel="noopener noreferrer"
-                                                                className="inline-flex items-center gap-1.5 text-[#991B1B] hover:text-[#7f1d1d] font-medium text-xs hover:underline"
-                                                            >
-                                                                <Eye className="w-3.5 h-3.5" />
-                                                                View Image {index + 1}
-                                                            </a>
+                                                            <div key={index} className="flex items-center gap-2">
+                                                                <a
+                                                                    href={url}
+                                                                    target="_blank"
+                                                                    rel="noopener noreferrer"
+                                                                    onClick={(e) => {
+                                                                        e.preventDefault();
+                                                                        handleViewImageInNewTab(url, task, index);
+                                                                    }}
+                                                                    className="inline-flex items-center gap-1.5 text-[#991B1B] hover:text-[#7f1d1d] font-medium text-xs hover:underline cursor-pointer"
+                                                                >
+                                                                    <Eye className="w-3.5 h-3.5" />
+                                                                    View Image {index + 1}
+                                                                </a>
+                                                                <button
+                                                                    onClick={() => handleDownloadImage(url, task.task_id, index)}
+                                                                    className="p-1 text-gray-500 hover:text-[#991B1B] hover:bg-red-50 rounded transition-colors"
+                                                                    title="Download Image"
+                                                                >
+                                                                    <Download className="w-3.5 h-3.5" />
+                                                                </button>
+                                                            </div>
                                                         ))}
                                                     </div>
                                                 ) : (
@@ -391,10 +1030,15 @@ export default function AdminApproval() {
                                         </div>
                                     )}
 
-                                    <div className="flex items-center gap-4 text-xs text-gray-500">
+                                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">
                                         <div className="flex items-center gap-1">
                                             <span className="font-medium">User:</span> {task.name}
                                         </div>
+                                        {activeTab === 'pending' && formatDoers(task.doers_name) && (
+                                            <div className="flex items-center gap-1">
+                                                <span className="font-medium">Doer:</span> {formatDoers(task.doers_name)}
+                                            </div>
+                                        )}
                                         <div className="flex items-center gap-1">
                                             <span className="font-medium">Area:</span> {task.location}
                                         </div>
@@ -402,14 +1046,37 @@ export default function AdminApproval() {
                                             <Calendar size={12} />
                                             <span>{formatDate(task.actual)}</span>
                                         </div>
+                                        {task.target_date && (
+                                            <div className="flex items-center gap-1 text-[#991B1B] font-medium">
+                                                <span>Target:</span> {formatDate(task.target_date)}
+                                            </div>
+                                        )}
                                     </div>
 
                                     {task.uploaded_image && (
                                         <div className="flex flex-col gap-2">
                                             {task.uploaded_image.split(',').filter(Boolean).map((url, index) => (
-                                                <a key={index} href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-[#991B1B] font-medium text-xs">
-                                                    <Eye className="w-3.5 h-3.5" /> View Proof {index + 1}
-                                                </a>
+                                                <div key={index} className="flex items-center gap-3">
+                                                    <a
+                                                        href={url}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        onClick={(e) => {
+                                                            e.preventDefault();
+                                                            handleViewImageInNewTab(url, task, index);
+                                                        }}
+                                                        className="inline-flex items-center gap-1.5 text-[#991B1B] font-medium text-xs hover:underline cursor-pointer"
+                                                    >
+                                                        <Eye className="w-3.5 h-3.5" /> View Proof {index + 1}
+                                                    </a>
+                                                    <button
+                                                        onClick={() => handleDownloadImage(url, task.task_id, index)}
+                                                        className="p-1 text-gray-500 hover:text-[#991B1B] hover:bg-red-50 rounded transition-colors"
+                                                        title="Download Image"
+                                                    >
+                                                        <Download className="w-3.5 h-3.5" />
+                                                    </button>
+                                                </div>
                                             ))}
                                         </div>
                                     )}

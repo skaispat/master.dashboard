@@ -19,15 +19,18 @@ import {
     ChevronsRight,
     Edit,
     AlertCircle,
-    Trash2
+    Trash2,
+    Download
 } from "lucide-react"
 
 import AdminLayout from "../layout/AdminLayout"
 
 export default function HouseKeepingData() {
-    const todayStr = new Date().toLocaleDateString('en-CA')
+    const today = new Date()
+    const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
     const [tasks, setTasks] = useState([])
     const [loading, setLoading] = useState(true)
+    const [isSubmittingTask, setIsSubmittingTask] = useState(false)
     const [searchTerm, setSearchTerm] = useState("")
     const [activeTab, setActiveTab] = useState("today")
 
@@ -101,7 +104,7 @@ export default function HouseKeepingData() {
             let query = supabase
                 .from('master_tasks')
                 .select('*')
-                .eq('department', deptData.dept_name)
+                .ilike('department', 'housekeeping')
 
             // 3. Apply Role-Based Filtering
             const role = sessionStorage.getItem("role")
@@ -132,7 +135,7 @@ export default function HouseKeepingData() {
             let hasMore = true
 
             // Apply ordering
-            const orderedQuery = query.order('timestamp', { ascending: false })
+            const orderedQuery = query.order('task_id', { ascending: false })
 
             while (hasMore) {
                 const { data, error } = await orderedQuery.range(page * pageSize, (page + 1) * pageSize - 1)
@@ -199,7 +202,7 @@ export default function HouseKeepingData() {
     }
 
     const confirmBatchSubmit = async (batchRemarks) => {
-        setLoading(true)
+        setIsSubmittingTask(true)
         try {
             const updates = Array.from(selectedRows).map(taskId => {
                 const task = tasks.find(t => t.task_id === taskId)
@@ -210,11 +213,14 @@ export default function HouseKeepingData() {
 
                 const username = sessionStorage.getItem("username") || "unknown"
 
+                const isFromMD = task.given_by_username === 'Abhishek Agrawal (MD)';
+                const isOneTime = task.freq === 'one-time';
+
                 const updateData = {
-                    status: 'pending_approval',
+                    status: (isFromMD && !isOneTime) ? 'Yes' : 'pending_approval',
                     remarks: finalRemarks,
                     uploaded_image: task.uploaded_image,
-                    actual: new Date().toISOString().split('T')[0], // Extract only YYYY-MM-DD
+                    actual: getISTTimestamp(),
                     doers_name: [task.doers_name], // Wrap in array as database type is text[]
                     submitter_name: [username]   // Wrap in array as database type is text[]
                 }
@@ -229,7 +235,7 @@ export default function HouseKeepingData() {
             console.error("Error batch submitting:", err)
             alert("Failed to submit tasks")
         } finally {
-            setLoading(false)
+            setIsSubmittingTask(false)
         }
     }
 
@@ -281,6 +287,24 @@ export default function HouseKeepingData() {
         handleLocalUpdate(taskId, { uploaded_image: updatedImages })
     }
 
+    const handleDownloadImage = async (url, taskId, index) => {
+        try {
+            const response = await fetch(url);
+            const blob = await response.blob();
+            const blobUrl = window.URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = blobUrl;
+            link.download = `task_${taskId}_image_${index + 1}.jpg`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            window.URL.revokeObjectURL(blobUrl);
+        } catch (error) {
+            console.error("Error downloading image:", error);
+            window.open(url, '_blank');
+        }
+    }
+
     // Get unique names for the history filter dropdown
     const uniqueHistoryNames = [...new Set(tasks
         .filter(t => (t.db_status === 'Yes' || t.db_status === 'pending_approval') && t.name)
@@ -298,7 +322,8 @@ export default function HouseKeepingData() {
             String(val).toLowerCase().includes(searchTerm.toLowerCase())
         )
 
-        const todayStr = new Date().toLocaleDateString('en-CA') // YYYY-MM-DD local
+        const d = new Date()
+        const todayStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` // YYYY-MM-DD local
         const taskDateStr = task.task_start_date ? task.task_start_date.substring(0, 10) : null
 
         const isCompletedOrPending = task.db_status === 'Yes' || task.db_status === 'pending_approval'
@@ -410,6 +435,66 @@ export default function HouseKeepingData() {
         setSelectedRows(newSelected)
     }
 
+    // Helper to get current IST timestamp with actual time in ISO format (+05:30)
+    const getISTTimestamp = () => {
+        const now = new Date()
+        const options = {
+            timeZone: 'Asia/Kolkata',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false
+        }
+        const parts = new Intl.DateTimeFormat('en-CA', options).formatToParts(now)
+        const p = {}
+        parts.forEach(({ type, value }) => {
+            p[type] = value
+        })
+        return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}+05:30`
+    }
+
+    // Helper to format actual time in IST (DD/MM/YYYY HH:mm:ss)
+    // If an old record only stored the date (00:00:00+00), show date only without 05:30:00
+    const formatActualTime = (dateString) => {
+        if (!dateString) return "-"
+
+        const trimmed = String(dateString).trim()
+        const isDateOnly = (
+            /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ||
+            /^\d{4}-\d{2}-\d{2}[ T]00:00:00(\+00(:00)?|Z)?$/.test(trimmed)
+        )
+
+        const d = new Date(dateString)
+        if (isNaN(d.getTime())) return dateString
+
+        if (isDateOnly) {
+            const parts = trimmed.split(' ')[0].split('T')[0].split('-')
+            if (parts.length === 3) {
+                const [year, month, day] = parts
+                return `${day}/${month}/${year}`
+            }
+            const day = String(d.getUTCDate()).padStart(2, '0')
+            const month = String(d.getUTCMonth() + 1).padStart(2, '0')
+            const year = d.getUTCFullYear()
+            return `${day}/${month}/${year}`
+        }
+
+        const day = String(d.getDate()).padStart(2, '0')
+        const month = String(d.getMonth() + 1).padStart(2, '0')
+        const year = d.getFullYear()
+        const time = d.toLocaleTimeString('en-GB', {
+            timeZone: 'Asia/Kolkata',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false
+        })
+        return `${day}/${month}/${year} ${time}`
+    }
+
     // Format date helper
     const formatDate = (dateString) => {
         if (!dateString) return "-"
@@ -449,9 +534,11 @@ export default function HouseKeepingData() {
                         {selectedRows.size > 0 && (
                             <button
                                 onClick={handleBatchSubmit}
-                                className="px-6 py-2 bg-red-600 text-white text-xs font-black uppercase tracking-widest rounded-full hover:bg-red-700 transition-all shadow-lg shadow-red-900/20 animate-in fade-in slide-in-from-right-2 whitespace-nowrap"
+                                disabled={isSubmittingTask || tasks.some(t => selectedRows.has(t.task_id) && t.isUploading)}
+                                className="px-4 py-2 bg-primary text-primary-foreground text-sm font-medium rounded-full hover:bg-primary/90 transition-all shadow-sm animate-in fade-in slide-in-from-right-2 whitespace-nowrap flex items-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed"
                             >
-                                Submit {selectedRows.size} Tasks
+                                {isSubmittingTask && <Loader2 className="h-4 w-4 animate-spin" />}
+                                {isSubmittingTask ? 'Submitting...' : `Submit ${selectedRows.size} Tasks`}
                             </button>
                         )}
                         <button
@@ -462,13 +549,13 @@ export default function HouseKeepingData() {
                             <Filter className="h-4 w-4" />
                         </button>
                         <div className="relative w-full sm:w-64 group">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 group-focus-within:text-red-600 transition-colors" />
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
                             <input
                                 type="text"
                                 placeholder="Search tasks..."
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
-                                className="w-full pl-9 pr-4 py-2 bg-gray-100 hover:bg-gray-200/50 focus:bg-white border-transparent focus:border-red-600/20 rounded-full text-sm transition-all focus:outline-none focus:ring-2 focus:ring-red-600/10"
+                                className="w-full pl-9 pr-4 py-2 bg-secondary/50 hover:bg-secondary/80 focus:bg-background border-transparent focus:border-primary/20 rounded-full text-sm transition-all focus:outline-none focus:ring-2 focus:ring-primary/10"
                             />
                         </div>
                         <button
@@ -486,56 +573,56 @@ export default function HouseKeepingData() {
                     <div className="flex items-center gap-1 p-1 bg-muted/30 rounded-lg w-fit shrink-0">
                         <button
                             onClick={() => setActiveTab('today')}
-                            className={`px-4 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-md transition-all relative ${activeTab === 'today'
-                                ? 'bg-red-600 text-white shadow-md'
-                                : 'text-gray-500 hover:text-red-600 hover:bg-red-50'
+                            className={`px-4 py-1.5 text-xs font-medium rounded-md transition-all relative ${activeTab === 'today'
+                                ? 'bg-background text-foreground shadow-sm'
+                                : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
                                 }`}
                         >
                             Today's Tasks
                             {tasks.filter(t => (t.db_status !== 'Yes' && t.db_status !== 'pending_approval' && t.db_status !== 'rejected') && (t.task_start_date?.substring(0, 10) === todayStr || !t.task_start_date)).length > 0 && (
-                                <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-blue-500 text-[8px] text-white font-bold">
+                                <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-[10px] text-white">
                                     {tasks.filter(t => (t.db_status !== 'Yes' && t.db_status !== 'pending_approval' && t.db_status !== 'rejected') && (t.task_start_date?.substring(0, 10) === todayStr || !t.task_start_date)).length}
                                 </span>
                             )}
                         </button>
                         <button
                             onClick={() => setActiveTab('rejected')}
-                            className={`px-4 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-md transition-all relative ${activeTab === 'rejected'
-                                ? 'bg-red-600 text-white shadow-md'
-                                : 'text-gray-500 hover:text-red-600 hover:bg-red-50'
+                            className={`px-4 py-1.5 text-xs font-medium rounded-md transition-all relative ${activeTab === 'rejected'
+                                ? 'bg-background text-foreground shadow-sm'
+                                : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
                                 }`}
                         >
                             Rejected Tasks
                             {tasks.filter(t => t.db_status === 'rejected').length > 0 && (
-                                <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[8px] text-white font-bold">
+                                <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-600 text-[10px] text-white">
                                     {tasks.filter(t => t.db_status === 'rejected').length}
                                 </span>
                             )}
                         </button>
                         <button
                             onClick={() => setActiveTab('overdue')}
-                            className={`px-4 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-md transition-all relative ${activeTab === 'overdue'
-                                ? 'bg-red-600 text-white shadow-md'
-                                : 'text-gray-500 hover:text-red-600 hover:bg-red-50'
+                            className={`px-4 py-1.5 text-xs font-medium rounded-md transition-all relative ${activeTab === 'overdue'
+                                ? 'bg-background text-foreground shadow-sm'
+                                : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
                                 }`}
                         >
                             Overdue Tasks
                             {tasks.filter(t => (t.db_status !== 'Yes' && t.db_status !== 'pending_approval' && t.db_status !== 'rejected') && t.task_start_date && t.task_start_date.substring(0, 10) < todayStr).length > 0 && (
-                                <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[8px] text-white font-bold">
+                                <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-[10px] text-white">
                                     {tasks.filter(t => (t.db_status !== 'Yes' && t.db_status !== 'pending_approval' && t.db_status !== 'rejected') && t.task_start_date && t.task_start_date.substring(0, 10) < todayStr).length}
                                 </span>
                             )}
                         </button>
                         <button
                             onClick={() => setActiveTab('history')}
-                            className={`px-4 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-md transition-all relative ${activeTab === 'history'
-                                ? 'bg-red-600 text-white shadow-md'
-                                : 'text-gray-500 hover:text-red-600 hover:bg-red-50'
+                            className={`px-4 py-1.5 text-xs font-medium rounded-md transition-all relative ${activeTab === 'history'
+                                ? 'bg-background text-foreground shadow-sm'
+                                : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
                                 }`}
                         >
                             History
                             {tasks.filter(t => t.db_status === 'Yes' || t.db_status === 'pending_approval').length > 0 && (
-                                <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-slate-500 text-[8px] text-white font-bold">
+                                <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-slate-500 text-[10px] text-white">
                                     {tasks.filter(t => t.db_status === 'Yes' || t.db_status === 'pending_approval').length}
                                 </span>
                             )}
@@ -685,13 +772,17 @@ export default function HouseKeepingData() {
                                     <th className="px-4 py-3 whitespace-nowrap min-w-[200px] font-medium">Remarks</th>
                                     <th className="px-4 py-3 whitespace-nowrap min-w-[200px] font-medium text-amber-600">Admin Remarks</th>
                                     <th className="px-4 py-3 whitespace-nowrap font-medium">Image</th>
+                                    {activeTab === 'history' && <th className="px-4 py-3 whitespace-nowrap font-medium">Actual Time</th>}
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-border/30">
                                 {loading ? (
                                     <tr>
-                                        <td colSpan="15" className="px-4 py-8 text-center text-muted-foreground">
-                                            Loading data...
+                                        <td colSpan="15" className="px-4 py-16 text-center">
+                                            <div className="flex flex-col items-center justify-center gap-3">
+                                                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                                                <p className="text-sm font-medium text-muted-foreground">Loading data...</p>
+                                            </div>
                                         </td>
                                     </tr>
                                 ) : filteredTasks.length === 0 ? (
@@ -831,6 +922,14 @@ export default function HouseKeepingData() {
                                                                 <Eye className="h-3 w-3" />
                                                                 View {index + 1}
                                                             </a>
+                                                            <button
+                                                                onClick={() => handleDownloadImage(url, task.task_id, index)}
+                                                                className="inline-flex items-center gap-1.5 p-1 text-xs font-medium text-primary hover:text-primary/80 hover:bg-primary/10 rounded transition-colors"
+                                                                title="Download Image"
+                                                            >
+                                                                <Download className="h-3 w-3" />
+                                                                Download
+                                                            </button>
                                                             {activeTab !== 'history' && selectedRows.has(task.task_id) && (
                                                                 <button
                                                                     onClick={() => handleDeleteImage(task.task_id, url)}
@@ -871,6 +970,11 @@ export default function HouseKeepingData() {
                                                     )}
                                                 </div>
                                             </td>
+                                            {activeTab === 'history' && (
+                                                <td className="px-4 py-3 text-muted-foreground text-xs font-mono whitespace-nowrap">
+                                                    {formatActualTime(task.actual)}
+                                                </td>
+                                            )}
                                         </tr>
                                     ))
                                 )}
@@ -881,7 +985,10 @@ export default function HouseKeepingData() {
                     {/* Mobile Card View */}
                     <div className="md:hidden divide-y divide-border/30">
                         {loading ? (
-                            <div className="px-4 py-8 text-center text-muted-foreground">Loading data...</div>
+                            <div className="px-4 py-16 text-center flex flex-col items-center justify-center gap-3">
+                                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                                <p className="text-sm font-medium text-muted-foreground">Loading data...</p>
+                            </div>
                         ) : filteredTasks.length === 0 ? (
                             <div className="px-4 py-8 text-center text-muted-foreground">No tasks found.</div>
                         ) : (
@@ -937,6 +1044,12 @@ export default function HouseKeepingData() {
                                             <span>Given By:</span>
                                             <span className="font-medium text-foreground truncate">{task.given_by_username}</span>
                                         </div>
+                                        {activeTab === 'history' && task.actual && (
+                                            <div className="flex items-center gap-1.5 col-span-2">
+                                                <span>Actual Time:</span>
+                                                <span className="font-medium text-foreground font-mono text-[11px]">{formatActualTime(task.actual)}</span>
+                                            </div>
+                                        )}
                                     </div>
 
                                     {activeTab !== 'history' && (
@@ -1016,6 +1129,14 @@ export default function HouseKeepingData() {
                                                             <Eye className="h-3 w-3" />
                                                             View {index + 1}
                                                         </a>
+                                                        <button
+                                                            onClick={() => handleDownloadImage(url, task.task_id, index)}
+                                                            className="inline-flex items-center gap-1.5 p-1 text-xs font-medium text-primary hover:text-primary/80 hover:bg-primary/10 rounded transition-colors"
+                                                            title="Download Image"
+                                                        >
+                                                            <Download className="h-3 w-3" />
+                                                            Download
+                                                        </button>
                                                         {activeTab !== 'history' && selectedRows.has(task.task_id) && (
                                                             <button
                                                                 onClick={() => handleDeleteImage(task.task_id, url)}
@@ -1140,6 +1261,7 @@ export default function HouseKeepingData() {
 function HistoryModal({ task, onClose }) {
     const [history, setHistory] = useState([])
     const [loading, setLoading] = useState(true)
+    const [isSubmittingTask, setIsSubmittingTask] = useState(false)
     const [filterMember, setFilterMember] = useState("")
     const [filterDate, setFilterDate] = useState("")
 
@@ -1154,7 +1276,7 @@ function HistoryModal({ task, onClose }) {
                     .eq('task_title', task.task_title)
                     .eq('department', task.department)
                     .neq('task_id', task.task_id) // Exclude current? Or keep it? Let's keep all.
-                    .order('timestamp', { ascending: false })
+                    .order('task_id', { ascending: false })
 
                 // Helper to apply filters if we were doing server-side, 
                 // but user asked for UI filters in the dropdown/view. 
@@ -1268,10 +1390,7 @@ function HistoryModal({ task, onClose }) {
                                         </td>
                                         <td className="px-4 py-3 max-w-xs text-muted-foreground text-xs leading-relaxed">{item.remarks || '-'}</td>
                                         <td className="px-4 py-3 max-w-xs text-amber-700/80 text-xs leading-relaxed font-medium">{item.admin_remark || '-'}</td>
-                                        <td className="px-4 py-3 text-muted-foreground text-xs font-mono">{item.actual ? (() => {
-                                            const d = new Date(item.actual)
-                                            return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`
-                                        })() : '-'}</td>
+                                        <td className="px-4 py-3 text-muted-foreground text-xs font-mono whitespace-nowrap">{formatActualTime(item.actual)}</td>
                                     </tr>
                                 ))
                             )}
@@ -1327,11 +1446,16 @@ function SubmitTaskModal({ task, onClose }) {
                 setUploading(false)
             }
 
+            const nowISTTime = new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour12: false })
+            const actualValue = formData.actual
+                ? (formData.actual.includes('T') ? formData.actual : `${formData.actual}T${nowISTTime}+05:30`)
+                : getISTTimestamp()
+
             const { error } = await supabase
                 .from('master_tasks')
                 .update({
                     status: formData.status,
-                    actual: formData.actual,
+                    actual: actualValue,
                     remarks: formData.remarks,
                     delay: formData.delay,
                     uploaded_image: imageUrl
@@ -1452,6 +1576,7 @@ function SubmitTaskModal({ task, onClose }) {
 function EditTaskInfoModal({ tasks, onClose, onUpdate, onRefresh }) {
     const [selectedEmployee, setSelectedEmployee] = useState("")
     const [selectedTitle, setSelectedTitle] = useState("")
+    const [selectedLocation, setSelectedLocation] = useState("")
 
     // Form Fields
     const [newTitle, setNewTitle] = useState("")
@@ -1488,10 +1613,20 @@ function EditTaskInfoModal({ tasks, onClose, onUpdate, onRefresh }) {
         : tasks
     const uniqueTitles = [...new Set(filteredTasksByEmployee.map(t => t.task_title))].sort()
 
-    // Populate form when title is selected
+    const filteredTasksByTitle = selectedTitle
+        ? filteredTasksByEmployee.filter(t => t.task_title === selectedTitle)
+        : filteredTasksByEmployee
+
+    const uniqueLocations = [...new Set(filteredTasksByTitle.map(t => Array.isArray(t.location) ? t.location.join(', ') : (t.location || '')))].filter(Boolean).sort()
+
+    // Populate form when title and location are selected
     useEffect(() => {
-        if (selectedTitle) {
-            const task = tasks.find(t => t.task_title === selectedTitle)
+        if (selectedTitle && selectedLocation) {
+            const task = tasks.find(t =>
+                t.task_title === selectedTitle &&
+                (Array.isArray(t.location) ? t.location.join(', ') : (t.location || '')) === selectedLocation &&
+                (!selectedEmployee || t.name === selectedEmployee)
+            )
             if (task) {
                 setNewTitle(task.task_title)
                 setNewDescription(task.task_description || "")
@@ -1512,15 +1647,28 @@ function EditTaskInfoModal({ tasks, onClose, onUpdate, onRefresh }) {
             setNewEnableReminders(false)
             setNewRequireAttachment(false)
         }
-    }, [selectedTitle, tasks])
+    }, [selectedTitle, selectedLocation, selectedEmployee, tasks])
 
     const handleSubmit = async (e) => {
         e.preventDefault()
-        if (!selectedTitle || !newTitle) return
+        if (!selectedTitle || !newTitle || !selectedLocation) return
 
         setIsSubmitting(true)
         try {
             const department = tasks[0]?.department || 'HouseKeeping'
+
+            const tasksToUpdate = tasks.filter(t =>
+                t.task_title === selectedTitle &&
+                t.department === department &&
+                (Array.isArray(t.location) ? t.location.join(', ') : (t.location || '')) === selectedLocation &&
+                (!selectedEmployee || t.name === selectedEmployee)
+            )
+
+            const taskIds = tasksToUpdate.map(t => t.task_id)
+
+            if (taskIds.length === 0) {
+                throw new Error("Could not find matching tasks to update.")
+            }
 
             const { data, error } = await supabase
                 .from('master_tasks')
@@ -1533,8 +1681,7 @@ function EditTaskInfoModal({ tasks, onClose, onUpdate, onRefresh }) {
                     enable_reminders: newEnableReminders,
                     require_attachment: newRequireAttachment
                 })
-                .eq('task_title', selectedTitle)
-                .eq('department', department)
+                .in('task_id', taskIds)
                 .select()
 
             if (error) throw error
@@ -1550,8 +1697,13 @@ function EditTaskInfoModal({ tasks, onClose, onUpdate, onRefresh }) {
     }
 
     // Filter tasks that will be deleted based on current selection
-    const tasksToDelete = selectedTitle
-        ? tasks.filter(t => t.task_title === selectedTitle && t.department === (tasks[0]?.department || 'HouseKeeping'))
+    const tasksToDelete = selectedTitle && selectedLocation
+        ? tasks.filter(t =>
+            t.task_title === selectedTitle &&
+            t.department === (tasks[0]?.department || 'HouseKeeping') &&
+            (Array.isArray(t.location) ? t.location.join(', ') : (t.location || '')) === selectedLocation &&
+            (!selectedEmployee || t.name === selectedEmployee)
+        )
         : []
 
     const handleDeleteClick = () => {
@@ -1561,13 +1713,16 @@ function EditTaskInfoModal({ tasks, onClose, onUpdate, onRefresh }) {
     const confirmDelete = async () => {
         setIsSubmitting(true)
         try {
-            const department = tasks[0]?.department || 'HouseKeeping'
+            const taskIds = tasksToDelete.map(t => t.task_id)
+
+            if (taskIds.length === 0) {
+                throw new Error("No tasks selected for deletion.")
+            }
 
             const { error } = await supabase
                 .from('master_tasks')
                 .delete()
-                .eq('task_title', selectedTitle)
-                .eq('department', department)
+                .in('task_id', taskIds)
 
             if (error) throw error
 
@@ -1622,7 +1777,7 @@ function EditTaskInfoModal({ tasks, onClose, onUpdate, onRefresh }) {
                         {/* Section 1: Filter & Selection */}
                         <div className="space-y-4">
                             <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground/80 mb-3">1. Select Task</h3>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
                                 <div className="space-y-2">
                                     <label className="text-sm font-medium text-foreground">Filter by Employee <span className="text-muted-foreground font-normal">(Optional)</span></label>
                                     <div className="relative">
@@ -1631,6 +1786,7 @@ function EditTaskInfoModal({ tasks, onClose, onUpdate, onRefresh }) {
                                             onChange={(e) => {
                                                 setSelectedEmployee(e.target.value)
                                                 setSelectedTitle("")
+                                                setSelectedLocation("")
                                             }}
                                             className="w-full pl-3 pr-10 py-2.5 rounded-lg border border-input bg-background text-sm focus:ring-2 focus:ring-primary/10 focus:border-primary transition-all appearance-none"
                                         >
@@ -1649,20 +1805,39 @@ function EditTaskInfoModal({ tasks, onClose, onUpdate, onRefresh }) {
                                     <label className="text-sm font-medium text-foreground">Select Task Title<span className="text-destructive">*</span></label>
                                     <select
                                         value={selectedTitle}
-                                        onChange={(e) => setSelectedTitle(e.target.value)}
+                                        onChange={(e) => {
+                                            setSelectedTitle(e.target.value)
+                                            setSelectedLocation("")
+                                        }}
                                         className="w-full px-3 py-2.5 rounded-lg border border-input bg-background text-sm focus:ring-2 focus:ring-primary/10 focus:border-primary transition-all shadow-sm"
                                         required
                                     >
-                                        <option value="">-- Choose Task to Edit --</option>
+                                        <option value="">-- Choose Task --</option>
                                         {uniqueTitles.map(title => (
                                             <option key={title} value={title}>{title}</option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <div className="space-y-2">
+                                    <label className="text-sm font-medium text-foreground">Select Location<span className="text-destructive">*</span></label>
+                                    <select
+                                        value={selectedLocation}
+                                        onChange={(e) => setSelectedLocation(e.target.value)}
+                                        className="w-full px-3 py-2.5 rounded-lg border border-input bg-background text-sm focus:ring-2 focus:ring-primary/10 focus:border-primary transition-all shadow-sm disabled:opacity-50"
+                                        disabled={!selectedTitle}
+                                        required
+                                    >
+                                        <option value="">-- Choose Location --</option>
+                                        {uniqueLocations.map(loc => (
+                                            <option key={loc} value={loc}>{loc}</option>
                                         ))}
                                     </select>
                                 </div>
                             </div>
                         </div>
 
-                        {selectedTitle && (
+                        {selectedTitle && selectedLocation && (
                             <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
                                 <hr className="border-border/50" />
 
@@ -1790,7 +1965,7 @@ function EditTaskInfoModal({ tasks, onClose, onUpdate, onRefresh }) {
                 {/* Footer Actions */}
                 <div className="p-4 border-t border-border bg-muted/10 flex justify-between items-center gap-3 z-10">
                     <div>
-                        {selectedTitle && (
+                        {selectedTitle && selectedLocation && (
                             <button
                                 type="button"
                                 onClick={handleDeleteClick}
@@ -1813,7 +1988,7 @@ function EditTaskInfoModal({ tasks, onClose, onUpdate, onRefresh }) {
                         <button
                             type="submit"
                             form="edit-task-form"
-                            disabled={isSubmitting || !selectedTitle}
+                            disabled={isSubmitting || !selectedTitle || !selectedLocation}
                             className="px-5 py-2.5 text-sm font-semibold text-primary-foreground bg-primary hover:bg-primary/90 rounded-lg shadow-md hover:shadow-lg transition-all disabled:opacity-50 disabled:shadow-none flex items-center gap-2"
                         >
                             {isSubmitting ? (

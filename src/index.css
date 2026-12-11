@@ -12,6 +12,12 @@
 }
 
 @layer components {
+  /* Full visible screen height: 100vh fallback, 100dvh excludes mobile browser address/tool bars */
+  .h-app-screen {
+    height: 100vh;
+    height: 100dvh;
+  }
+
   .btn-modern {
     @apply px-8 py-3 rounded-full font-semibold transition-all duration-500 flex items-center gap-2;
   }

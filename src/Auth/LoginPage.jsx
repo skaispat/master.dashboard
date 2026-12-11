@@ -1,18 +1,15 @@
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext';
-import { AuthContext as RetailAuthContext } from '../App';
+import { accessibleModules } from './moduleAccess';
 import { Eye, EyeOff, Lock, User, ShieldCheck } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 
-const LoginPage = ({ isModal = false, isRetail = false }) => {
-  const mainAuth = useAuth();
-  const retailAuth = useContext(RetailAuthContext);
-  
-  // Use retail login if isRetail is true, otherwise use main login
-  const { login } = isRetail ? retailAuth : mainAuth;
-  
+// Single login for every module (Checklist, Documents, O2D, Health & Safety)
+const LoginPage = ({ isModal = false }) => {
+  const { login } = useAuth();
+
   const navigate = useNavigate();
   const [formData, setFormData] = useState({ username: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
@@ -44,9 +41,12 @@ const LoginPage = ({ isModal = false, isRetail = false }) => {
     try {
       const result = await login(formData.username, formData.password);
       if (result.success) {
+        // Open the user's profile first (details from the users table + the systems they can open)
         toast.success('Welcome back!');
-        // Direct navigate to retail or checklist after login
-        navigate(isRetail ? '/retail' : '/checklist');
+        if (accessibleModules(result.user).length === 0) {
+          toast.error('No modules are assigned to your account. Please contact the administrator.');
+        }
+        navigate('/profile');
       } else {
         toast.error(result.error || 'Login failed. Please check your credentials.');
       }

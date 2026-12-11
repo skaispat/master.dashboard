@@ -29,6 +29,7 @@ interface Task {
     title: string;
     assignedTo: string;
     dueDate: string;
+    targetDate?: string;
     status: string;
     frequency: string;
     [key: string]: any;
@@ -136,7 +137,7 @@ export default function AdminDashboard() {
             endDate.setHours(23, 59, 59, 999);
 
             tasks = tasks.filter(task => {
-                const dueDate = parseDateFromDDMMYYYY(task.dueDate);
+                const dueDate = parseDateFromDDMMYYYY(task.targetDate || task.dueDate);
                 if (!dueDate) return false;
                 return dueDate >= startDate && dueDate <= endDate;
             });
@@ -162,7 +163,8 @@ export default function AdminDashboard() {
     const { overviewChartData, overviewPieData } = useMemo(() => {
         let barData = [];
         const pieCounts = { Completed: 0, Pending: 0, Overdue: 0 };
-        const todayStr = new Date().toLocaleDateString('en-CA');
+        const __d = new Date();
+        const todayStr = `${__d.getFullYear()}-${String(__d.getMonth() + 1).padStart(2, '0')}-${String(__d.getDate()).padStart(2, '0')}`;
 
         if (overviewMonth === -1) {
             // Yearly View: 12 Months
@@ -172,7 +174,7 @@ export default function AdminDashboard() {
             }
 
             departmentData.allTasks.forEach(task => {
-                const dueDate = parseDateFromDDMMYYYY(task.dueDate);
+                const dueDate = parseDateFromDDMMYYYY(task.targetDate || task.dueDate);
                 const completeDate = task.actual ? new Date(task.actual) : null;
                 const taskDateStr = task.task_start_date ? task.task_start_date.substring(0, 10) : null;
                 const isDueUpToToday = taskDateStr && taskDateStr <= todayStr;
@@ -209,7 +211,7 @@ export default function AdminDashboard() {
             }
 
             departmentData.allTasks.forEach(task => {
-                const dueDate = parseDateFromDDMMYYYY(task.dueDate);
+                const dueDate = parseDateFromDDMMYYYY(task.targetDate || task.dueDate);
                 const completeDate = task.actual ? new Date(task.actual) : null;
                 const taskDateStr = task.task_start_date ? task.task_start_date.substring(0, 10) : null;
                 const isDueUpToToday = taskDateStr && taskDateStr <= todayStr;
@@ -251,9 +253,14 @@ export default function AdminDashboard() {
         return { overviewChartData: barData, overviewPieData: pieData };
     }, [departmentData.allTasks, overviewYear, overviewMonth]);
 
-    // Helper function to format date from ISO format to DD/MM/YYYY
+    // Helper function to format date from ISO / YYYY-MM-DD format to DD/MM/YYYY
     const formatLocalDate = (isoDate: string) => {
         if (!isoDate) return "";
+        const raw = String(isoDate).trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+            const [y, m, d] = raw.split('-');
+            return `${d}/${m}/${y}`;
+        }
         const date = new Date(isoDate);
         return formatDateToDDMMYYYY(date);
     };
@@ -318,7 +325,7 @@ export default function AdminDashboard() {
         eDate.setHours(23, 59, 59, 999);
 
         tasks = tasks.filter(task => {
-            const dueDate = parseDateFromDDMMYYYY(task.dueDate);
+            const dueDate = parseDateFromDDMMYYYY(task.targetDate || task.dueDate);
             if (!dueDate) return false;
             return dueDate >= sDate && dueDate <= eDate;
         });
@@ -409,12 +416,13 @@ export default function AdminDashboard() {
         currentY = summaryY + boxHeight + 15;
 
         // --- Table Section ---
-        const tableColumn = ["Task ID", "Title", "Assigned To", "Due Date", "Frequency", "Status"];
+        const tableColumn = ["Task ID", "Title", "Assigned To", "Due Date", "Target Date", "Frequency", "Status"];
         const tableRows = tasks.map(task => [
             task.id,
             task.title,
             task.assignedTo,
             task.dueDate,
+            task.targetDate || '-',
             task.frequency,
             task.status.toUpperCase()
         ]);
@@ -439,15 +447,16 @@ export default function AdminDashboard() {
                 fillColor: [249, 250, 251] // Gray-50
             },
             columnStyles: {
-                0: { cellWidth: 20 },
+                0: { cellWidth: 18 },
                 1: { cellWidth: 'auto' }, // Title gets remaining space
-                2: { cellWidth: 30 },
-                3: { cellWidth: 25 },
-                4: { cellWidth: 25 },
-                5: { cellWidth: 25, fontStyle: 'bold' }
+                2: { cellWidth: 28 },
+                3: { cellWidth: 23 },
+                4: { cellWidth: 23 },
+                5: { cellWidth: 22 },
+                6: { cellWidth: 23, fontStyle: 'bold' }
             },
             didParseCell: function (data) {
-                if (data.section === 'body' && data.column.index === 5) {
+                if (data.section === 'body' && data.column.index === 6) {
                     const status = data.cell.raw;
                     if (status === 'COMPLETED') {
                         data.cell.styles.textColor = [22, 163, 74]; // Green
@@ -565,9 +574,14 @@ export default function AdminDashboard() {
 
             // Run tasks and users fetch in parallel
             const [tasksData, usersData] = await Promise.all([
-                fetchAllData('master_tasks', (q) => q.eq('department', department)),
-                fetchAllData('users', (q) => q.eq('department', department))
+                fetchAllData('master_tasks', (q) => q.ilike('department', department)),
+                fetchAllData('users', (q) => q.ilike('department', department))
             ]);
+
+            // Deduplicate tasks by task_id to prevent duplicates matching the department data pages
+            const uniqueTasksData = Array.from(
+                new Map(tasksData.map((item: any) => [item.task_id || item.id, item])).values()
+            );
 
             let totalTasks = 0;
             let completedTasks = 0;
@@ -609,13 +623,16 @@ export default function AdminDashboard() {
                 });
             });
 
-            const todayStr = new Date().toLocaleDateString('en-CA');
+            const __d = new Date();
+            const todayStr = `${__d.getFullYear()}-${String(__d.getMonth() + 1).padStart(2, '0')}-${String(__d.getDate()).padStart(2, '0')}`;
 
-            const processedTasks = tasksData.map((row) => {
+            const processedTasks = uniqueTasksData.map((row) => {
                 const assignedTo = row.name || 'Unassigned';
                 const taskDateStr = row.task_start_date ? row.task_start_date.substring(0, 10) : null;
+                const effectiveDueStr = (row.target_date || row.task_start_date)?.substring(0, 10) || null;
                 const isDueUpToToday = taskDateStr && taskDateStr <= todayStr;
                 const isDueToday = taskDateStr === todayStr;
+                const isTargetActive = row.target_date && row.target_date.substring(0, 10) >= todayStr;
 
                 // Initialize staff in map if not present
                 if (!staffTrackingMap.has(assignedTo)) {
@@ -635,12 +652,18 @@ export default function AdminDashboard() {
                 today.setHours(0, 0, 0, 0);
 
                 const isCompleted = row.status === 'Yes';
+                const isPendingApproval = row.status === 'pending_approval';
+                const isRejected = row.status === 'rejected';
 
                 // Determine derived status
                 let derivedStatus = 'pending';
                 if (isCompleted) {
                     derivedStatus = 'completed';
-                } else if (taskDate && taskDate < today) {
+                } else if (isPendingApproval) {
+                    derivedStatus = 'pending_approval';
+                } else if (isRejected) {
+                    derivedStatus = 'rejected';
+                } else if (effectiveDueStr && effectiveDueStr < todayStr) {
                     derivedStatus = 'overdue';
                 } else {
                     derivedStatus = 'pending';
@@ -670,6 +693,8 @@ export default function AdminDashboard() {
                                 monthlyData[monthName].completed++;
                             }
                         }
+                    } else if (isRejected) {
+                        // Rejected tasks are excluded from pending and overdue counts
                     } else {
                         // Pending or Overdue (only for tasks till today)
                         if (staffData) staffData.pendingTasks++;
@@ -677,8 +702,8 @@ export default function AdminDashboard() {
                         if (derivedStatus === 'overdue') {
                             overdueTasks++;
                             statusData.Overdue++;
-                        } else if (isDueToday) {
-                            // Only count today's tasks in the pending stat
+                        } else if (derivedStatus === 'pending_approval' || isDueToday || (derivedStatus === 'pending' && isTargetActive)) {
+                            // Count today's tasks, pending approval tasks, or tasks within their active target window
                             pendingTasks++;
                             statusData.Pending++;
                         }
@@ -691,9 +716,12 @@ export default function AdminDashboard() {
                     id: row.task_id,
                     title: row.task_title || 'Untitled Task',
                     assignedTo: assignedTo,
-                    dueDate: row.task_start_date ? formatDateToDDMMYYYY(new Date(row.task_start_date)) : '',
+                    dueDate: row.task_start_date ? formatLocalDate(row.task_start_date) : '',
+                    targetDate: row.target_date ? formatLocalDate(row.target_date) : '',
                     status: derivedStatus,
-                    frequency: row.freq || 'one-time'
+                    frequency: row.freq || 'one-time',
+                    location: row.location,
+                    description: row.task_description
                 };
             });
 
@@ -792,31 +820,38 @@ export default function AdminDashboard() {
         threeDaysFromNow.setDate(today.getDate() + 3);
 
         const viewFilteredTasks = filteredTasks.filter((task) => {
-            if (!task.status || task.status === "completed") return false;
+            if (!task.status || task.status === "completed" || task.status === "pending_approval" || task.status === "rejected") return false;
             const dueDate = parseDateFromDDMMYYYY(task.dueDate);
-            if (!dueDate) return false;
+            const targetDate = parseDateFromDDMMYYYY(task.targetDate || '');
+            const effectiveDueDate = targetDate || dueDate;
+            if (!effectiveDueDate) return false;
 
-            // If a specific date is selected for filtering, override the view logic
+            // If a specific date is selected for filtering, match either start/due date or target date
             if (filterDate) {
                 const selectedDate = new Date(filterDate);
-                // Reset time to start of day for accurate comparison
                 selectedDate.setHours(0, 0, 0, 0);
 
-                return (
+                const matchesDue = dueDate &&
                     dueDate.getDate() === selectedDate.getDate() &&
                     dueDate.getMonth() === selectedDate.getMonth() &&
-                    dueDate.getFullYear() === selectedDate.getFullYear()
-                );
+                    dueDate.getFullYear() === selectedDate.getFullYear();
+
+                const matchesTarget = targetDate &&
+                    targetDate.getDate() === selectedDate.getDate() &&
+                    targetDate.getMonth() === selectedDate.getMonth() &&
+                    targetDate.getFullYear() === selectedDate.getFullYear();
+
+                return Boolean(matchesDue || matchesTarget);
             }
 
             switch (view) {
                 case "recent":
                     // Show today and upcoming 3 days tasks
-                    return dueDate >= today && dueDate <= threeDaysFromNow;
+                    return effectiveDueDate >= today && effectiveDueDate <= threeDaysFromNow;
                 case "upcoming":
-                    return dueDate > today;
+                    return effectiveDueDate > today;
                 case "overdue":
-                    return dueDate < today;
+                    return effectiveDueDate < today;
                 default:
                     return true;
             }
@@ -825,8 +860,8 @@ export default function AdminDashboard() {
         // Sort upcoming tasks in ascending order by Date
         if (view === "upcoming") {
             viewFilteredTasks.sort((a, b) => {
-                const dateA = parseDateFromDDMMYYYY(a.dueDate);
-                const dateB = parseDateFromDDMMYYYY(b.dueDate);
+                const dateA = parseDateFromDDMMYYYY(a.targetDate || a.dueDate);
+                const dateB = parseDateFromDDMMYYYY(b.targetDate || b.dueDate);
                 if (!dateA && !dateB) return 0;
                 if (!dateA) return 1;
                 if (!dateB) return -1;
@@ -901,13 +936,14 @@ export default function AdminDashboard() {
     )
 
     const StaffTasksTable = () => {
-        const todayStr = new Date().toLocaleDateString('en-CA');
+        const __d = new Date();
+        const todayStr = `${__d.getFullYear()}-${String(__d.getMonth() + 1).padStart(2, '0')}-${String(__d.getDate()).padStart(2, '0')}`;
         const filteredStaffMembers = departmentData.staffMembers.map(staff => {
             const staffTasks = departmentData.allTasks.filter(task => task.assignedTo === staff.name);
 
             // Filter tasks by selected Month and Year AND strictly till today
             const filteredTasks = staffTasks.filter(task => {
-                const dueDate = parseDateFromDDMMYYYY(task.dueDate);
+                const dueDate = parseDateFromDDMMYYYY(task.targetDate || task.dueDate);
                 const actualDate = task.actual ? new Date(task.actual) : null;
                 const taskDateStr = task.task_start_date ? task.task_start_date.substring(0, 10) : null;
                 const isDueUpToToday = taskDateStr && taskDateStr <= todayStr;
@@ -1216,15 +1252,20 @@ export default function AdminDashboard() {
                                             <thead className="bg-[#FEF2F2] sticky top-0 z-10">
                                                 <tr>
                                                     <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-[#991B1B] uppercase tracking-wider">Task Title</th>
+                                                    <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-[#991B1B] uppercase tracking-wider">Description</th>
                                                     <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-[#991B1B] uppercase tracking-wider">Assigned To</th>
+                                                    {selectedMasterOption?.toLowerCase() === 'housekeeping' && (
+                                                        <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-[#991B1B] uppercase tracking-wider">Location</th>
+                                                    )}
                                                     <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-[#991B1B] uppercase tracking-wider">Due Date</th>
+                                                    <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-[#991B1B] uppercase tracking-wider">Target Date</th>
                                                     <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-[#991B1B] uppercase tracking-wider">Frequency</th>
                                                 </tr>
                                             </thead>
                                             <tbody className="bg-white divide-y divide-gray-100">
                                                 {getTasksByView(taskView).length === 0 ? (
                                                     <tr>
-                                                        <td colSpan={4} className="px-6 py-12 text-center text-gray-500">
+                                                        <td colSpan={selectedMasterOption?.toLowerCase() === 'housekeeping' ? 7 : 6} className="px-6 py-12 text-center text-gray-500">
                                                             <div className="flex flex-col items-center justify-center">
                                                                 <div className="rounded-full bg-gray-50 p-4 mb-3">
                                                                     <ListTodo className="h-6 w-6 text-gray-400" />
@@ -1236,10 +1277,19 @@ export default function AdminDashboard() {
                                                 ) : (
                                                     getTasksByView(taskView).slice(0, visibleTasksCount).map((task) => (
                                                         <tr key={task.id} className="hover:bg-[#FEF2F2]/30 transition-colors group">
-                                                            <td className="px-6 py-4">
-                                                                <div className="text-sm font-medium text-gray-900 group-hover:text-[#991B1B] transition-colors truncate max-w-[200px]" title={task.title}>
-                                                                    {task.title}
-                                                                </div>
+                                                            <td className="px-6 py-4 max-w-[250px]">
+                                                                <ExpandableText
+                                                                    text={task.title}
+                                                                    maxLength={40}
+                                                                    className="text-sm font-medium text-gray-900 group-hover:text-[#991B1B] transition-colors"
+                                                                />
+                                                            </td>
+                                                            <td className="px-6 py-4 max-w-[300px]">
+                                                                <ExpandableText
+                                                                    text={task.task_description}
+                                                                    maxLength={60}
+                                                                    className="text-sm text-gray-500"
+                                                                />
                                                             </td>
                                                             <td className="px-6 py-4">
                                                                 <div className="flex items-center gap-2 text-sm text-gray-500">
@@ -1247,10 +1297,22 @@ export default function AdminDashboard() {
                                                                     <span className="break-words">{task.assignedTo}</span>
                                                                 </div>
                                                             </td>
+                                                            {selectedMasterOption?.toLowerCase() === 'housekeeping' && (
+                                                                <td className="px-6 py-4">
+                                                                    <div className="text-sm text-gray-500 max-w-[150px] truncate" title={Array.isArray(task.location) ? task.location.join(', ') : task.location}>
+                                                                        {Array.isArray(task.location) ? task.location.join(', ') : (task.location || '-')}
+                                                                    </div>
+                                                                </td>
+                                                            )}
                                                             <td className="px-6 py-4">
                                                                 <div className="flex items-center gap-2 text-sm text-gray-500">
                                                                     <Clock className="h-3.5 w-3.5 text-gray-400 shrink-0" />
                                                                     {task.dueDate}
+                                                                </div>
+                                                            </td>
+                                                            <td className="px-6 py-4">
+                                                                <div className="text-sm text-gray-500 whitespace-nowrap">
+                                                                    {task.targetDate || '-'}
                                                                 </div>
                                                             </td>
                                                             <td className="px-6 py-4">
@@ -1281,23 +1343,47 @@ export default function AdminDashboard() {
                                                 {getTasksByView(taskView).slice(0, visibleTasksCount).map((task) => (
                                                     <div key={task.id} className="p-3 md:p-4 space-y-2 md:space-y-3 hover:bg-[#FEF2F2]/30 transition-colors">
                                                         <div className="flex justify-between items-start gap-2">
-                                                            <div className="text-sm font-medium text-gray-900 line-clamp-2" title={task.title}>
-                                                                {task.title}
-                                                            </div>
+                                                            <ExpandableText
+                                                                text={task.title}
+                                                                maxLength={50}
+                                                                className="text-sm font-medium text-gray-900"
+                                                            />
                                                             <span className={`shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium ${getFrequencyColor(task.frequency)}`}>
                                                                 {task.frequency}
                                                             </span>
                                                         </div>
 
-                                                        <div className="flex items-center justify-between text-xs text-gray-500">
-                                                            <div className="flex items-center gap-1.5">
-                                                                <Users className="h-3.5 w-3.5 text-gray-400 shrink-0" />
-                                                                <span className="truncate max-w-[120px]">{task.assignedTo}</span>
+                                                        {task.task_description && (
+                                                            <ExpandableText
+                                                                text={task.task_description}
+                                                                maxLength={80}
+                                                                className="text-xs text-gray-500"
+                                                            />
+                                                        )}
+
+                                                        <div className="flex flex-col gap-2 text-xs text-gray-500 mt-2">
+                                                            <div className="flex items-center justify-between">
+                                                                <div className="flex items-center gap-1.5">
+                                                                    <Users className="h-3.5 w-3.5 text-gray-400 shrink-0" />
+                                                                    <span className="truncate max-w-[120px]">{task.assignedTo}</span>
+                                                                </div>
+                                                                <div className="flex items-center gap-1.5">
+                                                                    <Clock className="h-3.5 w-3.5 text-gray-400 shrink-0" />
+                                                                    {task.dueDate}
+                                                                </div>
                                                             </div>
-                                                            <div className="flex items-center gap-1.5">
-                                                                <Clock className="h-3.5 w-3.5 text-gray-400 shrink-0" />
-                                                                {task.dueDate}
-                                                            </div>
+                                                            {task.targetDate && (
+                                                                <div className="flex items-center gap-1.5 text-[#991B1B] font-medium">
+                                                                    <span>Target:</span>
+                                                                    <span>{task.targetDate}</span>
+                                                                </div>
+                                                            )}
+                                                            {selectedMasterOption?.toLowerCase() === 'housekeeping' && task.location && (
+                                                                <div className="flex items-center gap-1.5 bg-gray-50 p-1.5 rounded w-fit">
+                                                                    <span className="font-semibold text-gray-600">Location:</span>
+                                                                    <span className="truncate">{Array.isArray(task.location) ? task.location.join(', ') : task.location}</span>
+                                                                </div>
+                                                            )}
                                                         </div>
                                                     </div>
                                                 ))}
@@ -1351,13 +1437,13 @@ export default function AdminDashboard() {
                 {/* Bottom Section: Tabs and Report */}
                 <div className="space-y-6">
                     <div>
-                    <div className="overflow-x-auto pb-4 scrollbar-hide -mx-2 px-2">
-                        <div className="inline-flex items-center p-1 rounded-xl bg-gray-100/80 border border-gray-200 min-w-max">
-                            <BottomTab active={activeTab === "overview"} onClick={() => setActiveTab("overview")} label="Overview" icon={<LayoutDashboard className="h-4 w-4" />} />
-                            <BottomTab active={activeTab === "mis"} onClick={() => setActiveTab("mis")} label="MIS Report" icon={<FileBarChart className="h-4 w-4" />} />
-                            <BottomTab active={activeTab === "staff"} onClick={() => setActiveTab("staff")} label="Staff Performance" icon={<UserCheck className="h-4 w-4" />} />
+                        <div className="overflow-x-auto pb-4 scrollbar-hide -mx-2 px-2">
+                            <div className="inline-flex items-center p-1 rounded-xl bg-gray-100/80 border border-gray-200 min-w-max">
+                                <BottomTab active={activeTab === "overview"} onClick={() => setActiveTab("overview")} label="Overview" icon={<LayoutDashboard className="h-4 w-4" />} />
+                                <BottomTab active={activeTab === "mis"} onClick={() => setActiveTab("mis")} label="MIS Report" icon={<FileBarChart className="h-4 w-4" />} />
+                                <BottomTab active={activeTab === "staff"} onClick={() => setActiveTab("staff")} label="Staff Performance" icon={<UserCheck className="h-4 w-4" />} />
+                            </div>
                         </div>
-                    </div>
                     </div>
 
                     <div className="min-h-[400px]">
@@ -1505,9 +1591,9 @@ export default function AdminDashboard() {
                                         <MISStatCard
                                             label="Total Tasks"
                                             value={misStats.totalTasks}
-                                            icon={<ListTodo className="h-5 w-5 text-red-600" />}
-                                            bg="bg-red-50"
-                                            accent="red"
+                                            icon={<ListTodo className="h-5 w-5 text-blue-600" />}
+                                            bg="bg-blue-50"
+                                            accent="blue"
                                         />
                                         <MISStatCard
                                             label="Completed"
@@ -1583,7 +1669,8 @@ export default function AdminDashboard() {
                     onClose={() => setStatModal({ ...statModal, isOpen: false })}
                     title={statModal.title}
                     tasks={departmentData.allTasks.filter(t => {
-                        const todayStr = new Date().toLocaleDateString('en-CA');
+                        const __d = new Date();
+                        const todayStr = `${__d.getFullYear()}-${String(__d.getMonth() + 1).padStart(2, '0')}-${String(__d.getDate()).padStart(2, '0')}`;
                         const taskDateStr = t.task_start_date ? t.task_start_date.substring(0, 10) : null;
                         const isTillToday = taskDateStr && taskDateStr <= todayStr;
                         const isToday = taskDateStr === todayStr;
@@ -1591,8 +1678,11 @@ export default function AdminDashboard() {
                         if (!isTillToday) return false;
                         if (statModal.type === 'all') return true;
 
-                        // For Pending card, we only show Today's pending
-                        if (statModal.type === 'pending') return isToday && t.status === 'pending';
+                        // For Pending card, show today's pending, pending_approval, or tasks within active target window
+                        if (statModal.type === 'pending') {
+                            const isTargetActive = t.target_date && t.target_date.substring(0, 10) >= todayStr;
+                            return t.status === 'pending_approval' || ((isToday || isTargetActive) && t.status === 'pending');
+                        }
 
                         return t.status === statModal.type;
                     })}
@@ -1607,10 +1697,10 @@ const StatCard = ({ title, value, description, icon, accentColor = "gray", alert
     const colorKey = alert ? "red" : accentColor;
 
     const colorStyles = {
-        blue: { border: "border-red-200", icon: "text-red-600", bg: "bg-red-50", shadow: "hover:shadow-red-200/50" },
+        blue: { border: "border-blue-200", icon: "text-blue-600", bg: "bg-blue-50", shadow: "hover:shadow-blue-200/50" },
         green: { border: "border-green-200", icon: "text-green-600", bg: "bg-green-50", shadow: "hover:shadow-green-200/50" },
         amber: { border: "border-amber-200", icon: "text-amber-600", bg: "bg-amber-50", shadow: "hover:shadow-amber-200/50" },
-        red: { border: "border-red-300", icon: "text-red-800", bg: "bg-red-50/80", shadow: "hover:shadow-red-900/10" },
+        red: { border: "border-red-200", icon: "text-red-600", bg: "bg-red-50", shadow: "hover:shadow-red-200/50" },
         gray: { border: "border-gray-200", icon: "text-gray-500", bg: "bg-gray-50", shadow: "hover:shadow-gray-200/50" }
     }
 
@@ -1646,9 +1736,9 @@ const StatCard = ({ title, value, description, icon, accentColor = "gray", alert
 const ViewTabButton = ({ active, onClick, label }: { active: boolean; onClick: () => void; label: string }) => (
     <button
         onClick={onClick}
-        className={`rounded-md py-2 text-sm font-black uppercase tracking-widest transition-all ${active
-            ? "bg-red-600 text-white shadow-md shadow-red-900/20"
-            : "text-gray-500 hover:bg-red-50 hover:text-red-700"
+        className={`rounded-md py-2 text-sm font-medium transition-all ${active
+            ? "bg-[#991B1B] text-white shadow-sm"
+            : "text-gray-600 hover:bg-white/50 hover:text-gray-900"
             }`}
     >
         {label}
@@ -1658,9 +1748,9 @@ const ViewTabButton = ({ active, onClick, label }: { active: boolean; onClick: (
 const BottomTab = ({ active, onClick, label, icon }: { active: boolean; onClick: () => void; label: string; icon: any }) => (
     <button
         onClick={onClick}
-        className={`flex items-center gap-2 px-4 py-2 text-xs font-black uppercase tracking-widest transition-all rounded-lg ${active
-            ? "bg-red-600 text-white shadow-md"
-            : "text-gray-500 hover:text-red-700 hover:bg-red-50"
+        className={`flex items-center gap-2 px-4 py-2 text-sm font-medium transition-all rounded-lg ${active
+            ? "bg-[#991B1B] text-white shadow-sm"
+            : "text-gray-500 hover:text-gray-900 hover:bg-white/50"
             }`}
     >
         {icon}
@@ -1819,6 +1909,7 @@ const StatTasksModal = ({ isOpen, onClose, title, tasks }: { isOpen: boolean; on
                                             <th className="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Task Title</th>
                                             <th className="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Assigned To</th>
                                             <th className="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Due Date</th>
+                                            <th className="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Target Date</th>
                                             <th className="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Frequency</th>
                                         </tr>
                                     </thead>
@@ -1843,6 +1934,9 @@ const StatTasksModal = ({ isOpen, onClose, title, tasks }: { isOpen: boolean; on
                                                 </td>
                                                 <td className="px-6 py-4 whitespace-nowrap">
                                                     <div className="text-sm text-gray-600 font-mono">{task.dueDate}</div>
+                                                </td>
+                                                <td className="px-6 py-4 whitespace-nowrap">
+                                                    <div className="text-sm text-gray-600 font-mono">{task.targetDate || '-'}</div>
                                                 </td>
                                                 <td className="px-6 py-4 whitespace-nowrap">
                                                     <span className="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded-md">
@@ -1876,6 +1970,12 @@ const StatTasksModal = ({ isOpen, onClose, title, tasks }: { isOpen: boolean; on
                                                 <span className="font-medium text-gray-700">Due:</span>
                                                 <span className="font-mono">{task.dueDate}</span>
                                             </div>
+                                            {task.targetDate && (
+                                                <div className="flex items-center gap-1.5">
+                                                    <span className="font-medium text-gray-700">Target:</span>
+                                                    <span className="font-mono">{task.targetDate}</span>
+                                                </div>
+                                            )}
                                             <div className="flex items-center gap-1.5">
                                                 <span className="font-medium text-gray-700">To:</span>
                                                 <span className="truncate">{task.assignedTo}</span>
@@ -1931,3 +2031,28 @@ const StatTasksModal = ({ isOpen, onClose, title, tasks }: { isOpen: boolean; on
     )
 }
 
+const ExpandableText = ({ text, maxLength = 60, className = "" }: { text: string; maxLength?: number; className?: string }) => {
+    const [isExpanded, setIsExpanded] = useState(false);
+
+    if (!text) return <span className={className}>-</span>;
+
+    if (text.length <= maxLength) {
+        return <div className={className}>{text}</div>;
+    }
+
+    return (
+        <div className={className}>
+            {isExpanded ? text : `${text.substring(0, maxLength)}...`}
+            <button
+                onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setIsExpanded(!isExpanded);
+                }}
+                className="text-[#991B1B] hover:underline font-semibold ml-1 text-[10px] uppercase tracking-wider"
+            >
+                {isExpanded ? "Show Less" : "Show More"}
+            </button>
+        </div>
+    );
+};

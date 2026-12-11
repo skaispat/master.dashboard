@@ -1,7 +1,6 @@
 import React from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
-  LogOut,
   X,
   LayoutDashboard,
   FileText,
@@ -10,6 +9,7 @@ import {
   CreditCard
 } from "lucide-react";
 import useAuthStore from "../store/authStore";
+import { MODULE_NAV_SCROLL } from "../../../components/ModuleLayout";
 
 interface SidebarProps {
   onClose?: () => void;
@@ -23,7 +23,7 @@ interface MenuItem {
 }
 
 const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
-  const { logout, currentUser } = useAuthStore();
+  const { currentUser } = useAuthStore();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -67,10 +67,6 @@ const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
     if (onClose) onClose();
   };
 
-  const handleLogout = () => {
-    logout();
-    navigate("/login");
-  };
 
   const renderMenuItem = (item: MenuItem) => {
     const isActiveLink = item.path && (location.pathname === item.path || (item.path !== '/' && location.pathname.startsWith(item.path)));
@@ -95,7 +91,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
     <div className="flex flex-col h-full bg-white text-gray-800 border-r border-gray-100 font-sans">
       {/* Mobile Close Button */}
       {onClose && (
-        <div className="flex justify-end p-2 lg:hidden flex-shrink-0">
+        <div className="flex justify-end p-2 md:hidden flex-shrink-0">
           <button
             onClick={onClose}
             className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all"
@@ -106,35 +102,10 @@ const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
       )}
 
       {/* Navigation */}
-      <div className="flex-1 overflow-y-auto py-6 px-4 no-scrollbar">
+      <div className={`${MODULE_NAV_SCROLL} pt-4 px-4 no-scrollbar`}>
         {menuItems.map(item => renderMenuItem(item))}
       </div>
 
-      {/* Footer / Logout */}
-      <div className="p-4 border-t border-gray-100">
-        <div className="flex items-center justify-between p-3 rounded-xl hover:bg-red-50 transition-all group">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-red-600 flex items-center justify-center text-white shadow-lg shadow-red-900/20">
-              <span className="text-sm font-black">{currentUser?.name ? currentUser.name.charAt(0).toUpperCase() : 'U'}</span>
-            </div>
-            <div className="overflow-hidden">
-              <p className="text-sm font-bold text-gray-900 truncate w-24">
-                {currentUser?.name || "User"}
-              </p>
-              <p className="text-[10px] text-red-600 font-black uppercase tracking-widest">
-                {currentUser?.role === "admin" ? "Admin" : "Member"}
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={handleLogout}
-            className="text-gray-400 hover:text-red-600 p-2 rounded-lg hover:bg-red-100/50 transition-all opacity-0 group-hover:opacity-100"
-            title="Logout"
-          >
-            <LogOut className="h-5 w-5" />
-          </button>
-        </div>
-      </div>
     </div>
   );
 };

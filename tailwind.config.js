@@ -22,7 +22,15 @@ export default {
       borderRadius: {
         '4xl': '2rem',
         '5xl': '3rem',
-      }
+      },
+      // Tailwind v4 utilities used by the O2D module (src/pages/o2d), same values as v4
+      boxShadow: {
+        '2xs': '0 1px rgb(0 0 0 / 0.05)',
+        xs: '0 1px 2px 0 rgb(0 0 0 / 0.05)',
+      },
+      blur: {
+        xs: '4px',
+      },
     },
   },
   plugins: [],

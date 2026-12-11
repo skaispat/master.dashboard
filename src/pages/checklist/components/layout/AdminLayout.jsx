@@ -2,8 +2,9 @@
 
 import { useState, useEffect } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
-import { CheckSquare, ClipboardList, Menu, Database, KeyRound, Video, Settings, ListTodo, FileCheck, Calendar, User, Share2, DoorOpen } from 'lucide-react'
+import { CheckSquare, ClipboardList, Database, KeyRound, Video, Settings, ListTodo, FileCheck, Calendar, User, Share2, DoorOpen, Sparkles } from 'lucide-react'
 import Sidebar from "./Sidebar"
+import { ModuleShell, ModuleToolbar, MODULE_MAIN_CLASS } from "../../../../components/ModuleLayout"
 import { DATA_DEPARTMENTS } from "../../constants/departments"
 
 export default function AdminLayout({ children }) {
@@ -77,6 +78,14 @@ export default function AdminLayout({ children }) {
       active: location.pathname === "/checklist/dashboard/admin/approval",
       showFor: ["admin"],
       permission: "admin_approval"
+    },
+    {
+      href: "/checklist/dashboard/observations",
+      label: "Observations",
+      icon: Sparkles,
+      active: location.pathname === "/checklist/dashboard/observations",
+      showFor: ["admin"],
+      permission: "observations"
     },
     {
       href: "/checklist/dashboard/delegated-tasks",
@@ -167,6 +176,10 @@ export default function AdminLayout({ children }) {
         return false
       }
 
+      // Observations is an admin-only oversight page: any admin role always
+      // sees it, regardless of the granular user_access permission list.
+      if (route.permission === 'observations' && isAdmin) return true
+
       // 2. Strict Access Control (Applied to Admin and User)
       // Check if user has explicit 'all' permission
       if (userAccess.includes('all')) return true
@@ -189,7 +202,7 @@ export default function AdminLayout({ children }) {
   const accessibleDepartments = getAccessibleDepartments()
 
   return (
-    <div className="flex w-full h-full overflow-hidden bg-background">
+    <ModuleShell>
       {/* Sidebar Component */}
       <Sidebar
         routes={accessibleRoutes}
@@ -202,22 +215,14 @@ export default function AdminLayout({ children }) {
       />
 
       {/* Main content */}
-      <div className="flex flex-1 flex-col overflow-hidden bg-muted/10">
-        {/* Mobile menu button (Visible when sidebar is hidden) */}
-        <div className="md:hidden flex items-center p-4 bg-white border-b border-border">
-          <button
-            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className="text-foreground p-2 rounded-lg hover:bg-accent transition-colors"
-          >
-            <Menu className="h-6 w-6" />
-          </button>
-          <span className="ml-4 font-black text-primary text-xs uppercase tracking-widest whitespace-nowrap">Checklist</span>
-        </div>
+      <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
+        {/* Module toolbar (same height in every module) */}
+        <ModuleToolbar title="Checklist" onMenuClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} />
 
-        <main className="flex-1 overflow-y-auto p-4 md:p-6 relative">
+        <main className={`${MODULE_MAIN_CLASS} relative`}>
           {children}
         </main>
       </div>
-    </div>
+    </ModuleShell>
   )
 }

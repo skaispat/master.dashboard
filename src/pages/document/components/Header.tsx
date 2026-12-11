@@ -1,21 +1,15 @@
 import React, { useState } from "react";
-import { Bell, User, LogOut, X, Shield, ChevronRight } from "lucide-react";
+import { Bell, User, X, Shield, ChevronRight } from "lucide-react";
 import useAuthStore from "../store/authStore";
-import { useNavigate } from "react-router-dom";
 
 interface HeaderProps {
   children?: React.ReactNode;
 }
 
 const Header: React.FC<HeaderProps> = ({ children }) => {
-  const { currentUser, logout } = useAuthStore();
+  const { currentUser } = useAuthStore();
   const [isProfileOpen, setIsProfileOpen] = useState(false);
-  const navigate = useNavigate();
 
-  const handleLogout = () => {
-    logout();
-    navigate("/login");
-  };
 
   const userInitial = currentUser?.fullName?.charAt(0) || currentUser?.id?.charAt(0) || "U";
 
@@ -73,15 +67,6 @@ const Header: React.FC<HeaderProps> = ({ children }) => {
               </div>
             </div>
 
-            <div className="p-2">
-              <button 
-                onClick={handleLogout}
-                className="w-full flex items-center gap-2 p-2.5 rounded-lg text-red-600 hover:bg-red-50 transition-all font-bold text-xs"
-              >
-                <LogOut size={16} />
-                <span>Sign Out</span>
-              </button>
-            </div>
           </div>
         </>
       )}

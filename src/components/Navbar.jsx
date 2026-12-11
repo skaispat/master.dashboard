@@ -1,9 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { Menu, X, ArrowRight, LogOut, User, ShieldCheck, ShieldUser } from 'lucide-react';
+import { Menu, X, ArrowRight, LogOut, User, ShieldCheck, ShieldUser, ClipboardCheck, FileText, Truck, HardHat, LayoutGrid } from 'lucide-react';
+
+// Mobile menu icons per module (same icon size as the module sidebars)
+const MODULE_ICONS = {
+  '/checklist': ClipboardCheck,
+  '/documents': FileText,
+  '/o2d': Truck,
+  '/health-safety': HardHat,
+};
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../Auth/AuthContext';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import LoginPage from '../Auth/LoginPage';
+import { accessibleModules, roleLabel } from '../Auth/moduleAccess';
+import { isSuperAdminUser } from '../pages/o2d/data/pageAccess';
 
 const Navbar = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -53,11 +63,9 @@ const Navbar = () => {
 
   const isLandingPage = location.pathname === '/';
 
-  const navLinks = user ? [
-    { name: 'Checklist', href: '/checklist' },
-    { name: 'Documents', href: '/documents' },
-    { name: 'Retail', href: '/retail' },
-  ] : [];
+  // Only the modules this user's role / position can open (single login for every module)
+  const navLinks = user ? accessibleModules(user).map(({ name, href }) => ({ name, href })) : [];
+  const userRoleLabel = roleLabel(user);
 
   const isActive = (href) => {
     if (href === '/') return location.pathname === '/';
@@ -124,10 +132,30 @@ const Navbar = () => {
               <div className="flex items-center gap-4">
                 {user ? (
                   <>
-                    <span className={`text-[12px] font-bold uppercase tracking-wider ${(scrolled || !isLandingPage) ? 'text-gray-400' : 'text-red-600'
-                      }`}>
-                      {user?.username}
-                    </span>
+                    {/* Name + role: opens the profile page */}
+                    <Link to="/profile" title="My Profile" className="group text-right leading-tight max-w-[180px]">
+                      <p className={`text-[12px] font-bold uppercase tracking-wider truncate group-hover:text-red-600 ${isActive('/profile') ? 'text-red-600' : (scrolled || !isLandingPage) ? 'text-gray-400' : 'text-red-600'
+                        }`}>
+                        {user?.fullName || user?.username}
+                      </p>
+                      {userRoleLabel && (
+                        <p className="text-[10px] font-black uppercase tracking-wider text-red-600 truncate" title={userRoleLabel}>
+                          {userRoleLabel}
+                        </p>
+                      )}
+                    </Link>
+                    {isSuperAdminUser(user) && (
+                      <Link
+                        to="/system-access"
+                        title="System Access"
+                        className={`p-2.5 rounded-full transition-all active:scale-95 ${isActive('/system-access')
+                          ? 'bg-red-600 text-white shadow-lg shadow-red-900/20'
+                          : (scrolled || !isLandingPage) ? 'bg-gray-50 text-gray-500 hover:text-red-600 hover:bg-red-50' : 'bg-white/20 text-white hover:bg-white/30'
+                          }`}
+                      >
+                        <ShieldCheck size={16} />
+                      </Link>
+                    )}
                     <button
                       onClick={handleLogout}
                       className="bg-red-600 text-white p-2.5 rounded-full hover:bg-black transition-all shadow-lg shadow-red-900/20 active:scale-95"
@@ -197,48 +225,105 @@ const Navbar = () => {
               className="fixed inset-0 z-[150] bg-black/60 backdrop-blur-sm lg:hidden"
             />
 
-            {/* Slide-out Menu */}
+            {/* Slide-out Menu: same width, fonts and sizes as the module sidebars */}
             <motion.div
               initial={{ x: '100%' }}
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="fixed right-0 top-0 bottom-0 w-[75%] sm:w-[320px] z-[160] bg-white shadow-2xl flex flex-col lg:hidden"
+              className="fixed right-0 top-0 bottom-0 w-72 max-w-[85vw] z-[160] bg-white shadow-2xl flex flex-col lg:hidden"
             >
-              <div className="flex items-center justify-end px-6 py-6">
+              {/* Drawer header */}
+              <div className="h-14 shrink-0 flex items-center justify-between px-4 border-b border-gray-100">
+                <span className="text-xs font-black uppercase tracking-widest text-gray-900">Menu</span>
                 <button
                   onClick={() => setIsOpen(false)}
-                  className="p-3 rounded-full bg-gray-50 text-gray-900 hover:bg-red-50 hover:text-red-600 transition-colors"
+                  aria-label="Close menu"
+                  className="p-2 -mr-1 rounded-lg text-gray-500 hover:bg-red-50 hover:text-red-600 transition-colors"
                 >
-                  <X size={24} />
+                  <X size={20} />
                 </button>
               </div>
 
-              <div className="flex-1 overflow-y-auto px-6 pt-4">
-                <div className="flex flex-col gap-4">
+              {user && (
+                <div className="mx-3 mt-3 flex items-center gap-3 px-3 py-2.5 rounded-lg bg-gray-50 border border-gray-100">
+                  <div className="h-9 w-9 shrink-0 rounded-lg bg-red-600 text-white flex items-center justify-center font-bold text-sm">
+                    {(user.fullName || user.username || 'U').charAt(0).toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-gray-900 truncate">{user.fullName || user.username}</p>
+                    {userRoleLabel && (
+                      <p className="text-[11px] font-semibold text-red-600 truncate">{userRoleLabel}</p>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 pt-3 pb-2">
+                {user && (
+                  <Link
+                    to="/profile"
+                    onClick={() => setIsOpen(false)}
+                    className={`mb-3 flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors border-l-[3px] ${isActive('/profile')
+                      ? 'bg-red-50 text-red-700 font-bold border-red-600'
+                      : 'text-gray-600 font-semibold border-transparent hover:bg-gray-50 hover:text-gray-900'
+                      }`}
+                  >
+                    <User size={18} className={isActive('/profile') ? 'text-red-600' : 'text-gray-400'} />
+                    <span>My Profile</span>
+                  </Link>
+                )}
+                {user && isSuperAdminUser(user) && (
+                  <Link
+                    to="/system-access"
+                    onClick={() => setIsOpen(false)}
+                    className={`mb-3 flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors border-l-[3px] ${isActive('/system-access')
+                      ? 'bg-red-50 text-red-700 font-bold border-red-600'
+                      : 'text-gray-600 font-semibold border-transparent hover:bg-gray-50 hover:text-gray-900'
+                      }`}
+                  >
+                    <ShieldCheck size={18} className={isActive('/system-access') ? 'text-red-600' : 'text-gray-400'} />
+                    <span>System Access</span>
+                  </Link>
+                )}
+                {user && navLinks.length > 0 && (
+                  <p className="px-3 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-gray-400">Systems</p>
+                )}
+                <div className="flex flex-col gap-1">
+                  {user && navLinks.length === 0 && (
+                    <p className="px-3 py-2.5 text-sm font-medium text-gray-500">
+                      No modules are assigned to your account.
+                    </p>
+                  )}
                   {navLinks.map((link) => {
                     const active = isActive(link.href);
+                    const Icon = MODULE_ICONS[link.href] || LayoutGrid;
                     return (
                       <Link
                         key={link.name}
                         to={link.href}
-                        className={`block px-4 py-3 text-sm font-black uppercase tracking-widest border-b border-gray-50 transition-colors ${active ? 'text-red-600' : 'text-gray-900 hover:text-red-600'}`}
+                        className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors border-l-[3px] ${active
+                          ? 'bg-red-50 text-red-700 font-bold border-red-600'
+                          : 'text-gray-600 font-semibold border-transparent hover:bg-gray-50 hover:text-gray-900'
+                          }`}
                         onClick={() => setIsOpen(false)}
                       >
-                        {link.name}
+                        <Icon size={18} className={active ? 'text-red-600' : 'text-gray-400'} />
+                        <span className="truncate">{link.name}</span>
                       </Link>
                     );
                   })}
                 </div>
-              </div>
+              </nav>
 
-              <div className="p-6">
+              <div className="shrink-0 border-t border-gray-100 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                 {user ? (
                   <button
                     onClick={handleLogout}
-                    className="w-full flex items-center justify-between px-6 py-4 bg-red-600 text-white rounded-2xl font-black uppercase tracking-widest hover:bg-black transition-all"
+                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold text-red-600 bg-red-50 border border-red-100 hover:bg-red-100 transition-colors"
                   >
-                    Logout <LogOut size={20} />
+                    <LogOut size={18} />
+                    <span>Logout</span>
                   </button>
                 ) : (
                   <button
@@ -246,9 +331,10 @@ const Navbar = () => {
                       setIsOpen(false);
                       setShowLoginModal(true);
                     }}
-                    className="w-full flex items-center justify-center gap-3 px-6 py-4 bg-red-600 text-white rounded-2xl font-black uppercase tracking-widest hover:bg-black transition-all"
+                    className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-sm font-semibold text-white bg-red-600 hover:bg-red-700 transition-colors"
                   >
-                    <ShieldUser size={22} /> Login Here
+                    <ShieldUser size={18} />
+                    <span>Login</span>
                   </button>
                 )}
               </div>

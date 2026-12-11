@@ -25,9 +25,11 @@ import {
 import AdminLayout from "../layout/AdminLayout"
 
 export default function SecurityData() {
-    const todayStr = new Date().toLocaleDateString('en-CA')
+    const __d = new Date();
+    const todayStr = `${__d.getFullYear()}-${String(__d.getMonth() + 1).padStart(2, '0')}-${String(__d.getDate()).padStart(2, '0')}`;
     const [tasks, setTasks] = useState([])
     const [loading, setLoading] = useState(true)
+    const [isSubmittingTask, setIsSubmittingTask] = useState(false)
     const [searchTerm, setSearchTerm] = useState("")
     const [activeTab, setActiveTab] = useState("today")
 
@@ -47,6 +49,8 @@ export default function SecurityData() {
     const [isHistoryOpen, setIsHistoryOpen] = useState(false)
     const [isEditTaskOpen, setIsEditTaskOpen] = useState(false)
     const [selectedRows, setSelectedRows] = useState(new Set())
+    const [isDoerModalOpen, setIsDoerModalOpen] = useState(false)
+    const [doerName, setDoerName] = useState("")
 
     // Pagination
     const [currentPage, setCurrentPage] = useState(1)
@@ -188,10 +192,10 @@ export default function SecurityData() {
             return;
         }
 
-        confirmBatchSubmit()
+        setIsDoerModalOpen(true)
     }
 
-    const confirmBatchSubmit = async (batchRemarks) => {
+    const confirmBatchSubmit = async (batchRemarks, doerNameValue) => {
         setLoading(true)
         try {
             const updates = Array.from(selectedRows).map(taskId => {
@@ -201,11 +205,17 @@ export default function SecurityData() {
                 // If batchRemarks provided, use it. Otherwise fall back to inline task.remarks
                 const finalRemarks = batchRemarks ? batchRemarks : task.remarks
 
+                const isFromMD = task.given_by_username === 'Abhishek Agrawal (MD)';
+                const isOneTime = task.freq === 'one-time';
+
+                const username = sessionStorage.getItem("username") || "unknown"
                 const updateData = {
-                    status: 'pending_approval',
+                    status: (isFromMD && !isOneTime) ? 'Yes' : 'pending_approval',
                     remarks: finalRemarks,
                     uploaded_image: task.uploaded_image,
-                    actual: new Date().toISOString()
+                    actual: new Date().toISOString().split('T')[0],
+                    doers_name: [doerNameValue],
+                    submitter_name: [username]
                 }
 
                 return supabase.from('master_tasks').update(updateData).eq('task_id', taskId)
@@ -214,11 +224,13 @@ export default function SecurityData() {
             await Promise.all(updates)
             await fetchTasks()
             setSelectedRows(new Set())
+            setIsDoerModalOpen(false)
+            setDoerName("")
         } catch (err) {
             console.error("Error batch submitting:", err)
             alert("Failed to submit tasks")
         } finally {
-            setLoading(false)
+            setIsSubmittingTask(false)
         }
     }
 
@@ -287,7 +299,7 @@ export default function SecurityData() {
             String(val).toLowerCase().includes(searchTerm.toLowerCase())
         )
 
-        const todayStr = new Date().toLocaleDateString('en-CA') // YYYY-MM-DD local
+        const todayStr = `${__d.getFullYear()}-${String(__d.getMonth() + 1).padStart(2, '0')}-${String(__d.getDate()).padStart(2, '0')}`; // YYYY-MM-DD local
         const taskDateStr = task.task_start_date ? task.task_start_date.substring(0, 10) : null
 
         const isCompletedOrPending = task.db_status === 'Yes' || task.db_status === 'pending_approval'
@@ -331,8 +343,8 @@ export default function SecurityData() {
                 matchesFilters = false
             }
         } else if (activeTab === 'rejected') {
-             // Filter by Name
-             if (pendingFilterName && !task.name?.toLowerCase().includes(pendingFilterName.toLowerCase())) {
+            // Filter by Name
+            if (pendingFilterName && !task.name?.toLowerCase().includes(pendingFilterName.toLowerCase())) {
                 matchesFilters = false
             }
         }
@@ -438,9 +450,11 @@ export default function SecurityData() {
                         {selectedRows.size > 0 && (
                             <button
                                 onClick={handleBatchSubmit}
-                                className="px-6 py-2 bg-red-600 text-white text-xs font-black uppercase tracking-widest rounded-full hover:bg-red-700 transition-all shadow-lg shadow-red-900/20 animate-in fade-in slide-in-from-right-2 whitespace-nowrap"
+                                disabled={isSubmittingTask || tasks.some(t => selectedRows.has(t.task_id) && t.isUploading)}
+                                className="px-4 py-2 bg-primary text-primary-foreground text-sm font-medium rounded-full hover:bg-primary/90 transition-all shadow-sm animate-in fade-in slide-in-from-right-2 whitespace-nowrap flex items-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed"
                             >
-                                Submit {selectedRows.size} Tasks
+                                {isSubmittingTask && <Loader2 className="h-4 w-4 animate-spin" />}
+                                {isSubmittingTask ? 'Submitting...' : `Submit ${selectedRows.size} Tasks`}
                             </button>
                         )}
                         <button
@@ -451,13 +465,13 @@ export default function SecurityData() {
                             <Filter className="h-4 w-4" />
                         </button>
                         <div className="relative w-full sm:w-64 group">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 group-focus-within:text-red-600 transition-colors" />
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
                             <input
                                 type="text"
                                 placeholder="Search tasks..."
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
-                                className="w-full pl-9 pr-4 py-2 bg-gray-100 hover:bg-gray-200/50 focus:bg-white border-transparent focus:border-red-600/20 rounded-full text-sm transition-all focus:outline-none focus:ring-2 focus:ring-red-600/10"
+                                className="w-full pl-9 pr-4 py-2 bg-secondary/50 hover:bg-secondary/80 focus:bg-background border-transparent focus:border-primary/20 rounded-full text-sm transition-all focus:outline-none focus:ring-2 focus:ring-primary/10"
                             />
                         </div>
                         <button
@@ -474,56 +488,56 @@ export default function SecurityData() {
                     <div className="flex items-center gap-1 p-1 bg-muted/30 rounded-lg w-fit shrink-0">
                         <button
                             onClick={() => setActiveTab('today')}
-                            className={`px-4 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-md transition-all relative ${activeTab === 'today'
-                                ? 'bg-red-600 text-white shadow-md'
-                                : 'text-gray-500 hover:text-red-600 hover:bg-red-50'
+                            className={`px-4 py-1.5 text-xs font-medium rounded-md transition-all relative ${activeTab === 'today'
+                                ? 'bg-background text-foreground shadow-sm'
+                                : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
                                 }`}
                         >
                             Today's Tasks
                             {tasks.filter(t => (t.db_status !== 'Yes' && t.db_status !== 'pending_approval' && t.db_status !== 'rejected') && (t.task_start_date?.substring(0, 10) === todayStr || !t.task_start_date)).length > 0 && (
-                                <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-blue-500 text-[8px] text-white font-bold">
+                                <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-[10px] text-white">
                                     {tasks.filter(t => (t.db_status !== 'Yes' && t.db_status !== 'pending_approval' && t.db_status !== 'rejected') && (t.task_start_date?.substring(0, 10) === todayStr || !t.task_start_date)).length}
                                 </span>
                             )}
                         </button>
                         <button
                             onClick={() => setActiveTab('rejected')}
-                            className={`px-4 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-md transition-all relative ${activeTab === 'rejected'
-                                ? 'bg-red-600 text-white shadow-md'
-                                : 'text-gray-500 hover:text-red-600 hover:bg-red-50'
+                            className={`px-4 py-1.5 text-xs font-medium rounded-md transition-all relative ${activeTab === 'rejected'
+                                ? 'bg-background text-foreground shadow-sm'
+                                : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
                                 }`}
                         >
                             Rejected Tasks
                             {tasks.filter(t => t.db_status === 'rejected').length > 0 && (
-                                <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[8px] text-white font-bold">
+                                <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-600 text-[10px] text-white">
                                     {tasks.filter(t => t.db_status === 'rejected').length}
                                 </span>
                             )}
                         </button>
                         <button
                             onClick={() => setActiveTab('overdue')}
-                            className={`px-4 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-md transition-all relative ${activeTab === 'overdue'
-                                ? 'bg-red-600 text-white shadow-md'
-                                : 'text-gray-500 hover:text-red-600 hover:bg-red-50'
+                            className={`px-4 py-1.5 text-xs font-medium rounded-md transition-all relative ${activeTab === 'overdue'
+                                ? 'bg-background text-foreground shadow-sm'
+                                : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
                                 }`}
                         >
                             Overdue Tasks
                             {tasks.filter(t => (t.db_status !== 'Yes' && t.db_status !== 'pending_approval' && t.db_status !== 'rejected') && t.task_start_date && t.task_start_date.substring(0, 10) < todayStr).length > 0 && (
-                                <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[8px] text-white font-bold">
+                                <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-[10px] text-white">
                                     {tasks.filter(t => (t.db_status !== 'Yes' && t.db_status !== 'pending_approval' && t.db_status !== 'rejected') && t.task_start_date && t.task_start_date.substring(0, 10) < todayStr).length}
                                 </span>
                             )}
                         </button>
                         <button
                             onClick={() => setActiveTab('history')}
-                            className={`px-4 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-md transition-all relative ${activeTab === 'history'
-                                ? 'bg-red-600 text-white shadow-md'
-                                : 'text-gray-500 hover:text-red-600 hover:bg-red-50'
+                            className={`px-4 py-1.5 text-xs font-medium rounded-md transition-all relative ${activeTab === 'history'
+                                ? 'bg-background text-foreground shadow-sm'
+                                : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
                                 }`}
                         >
                             History
                             {tasks.filter(t => t.db_status === 'Yes' || t.db_status === 'pending_approval').length > 0 && (
-                                <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-slate-500 text-[8px] text-white font-bold">
+                                <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-slate-500 text-[10px] text-white">
                                     {tasks.filter(t => t.db_status === 'Yes' || t.db_status === 'pending_approval').length}
                                 </span>
                             )}
@@ -660,6 +674,7 @@ export default function SecurityData() {
                                     <th className="px-4 py-3 whitespace-nowrap font-medium">Department</th>
                                     <th className="px-4 py-3 whitespace-nowrap font-medium">Given By</th>
                                     <th className="px-4 py-3 whitespace-nowrap font-medium">Name</th>
+                                    {activeTab === 'history' && <th className="px-4 py-3 whitespace-nowrap font-medium">Doer Name</th>}
                                     <th className="px-4 py-3 whitespace-nowrap min-w-[450px] font-medium">Task Title</th>
                                     <th className="px-4 py-3 whitespace-nowrap min-w-[500px] font-medium">Task Description</th>
                                     <th className="px-4 py-3 whitespace-nowrap font-medium">Freq</th>
@@ -674,8 +689,11 @@ export default function SecurityData() {
                             <tbody className="divide-y divide-border/30">
                                 {loading ? (
                                     <tr>
-                                        <td colSpan="15" className="px-4 py-8 text-center text-muted-foreground">
-                                            Loading data...
+                                        <td colSpan="15" className="px-4 py-16 text-center">
+                                            <div className="flex flex-col items-center justify-center gap-3">
+                                                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                                                <p className="text-sm font-medium text-muted-foreground">Loading data...</p>
+                                            </div>
                                         </td>
                                     </tr>
                                 ) : filteredTasks.length === 0 ? (
@@ -717,6 +735,11 @@ export default function SecurityData() {
                                             <td className="px-4 py-3 text-muted-foreground">{task.department}</td>
                                             <td className="px-4 py-3 text-muted-foreground">{task.given_by_username}</td>
                                             <td className="px-4 py-3 text-muted-foreground font-medium">{task.name}</td>
+                                            {activeTab === 'history' && (
+                                                <td className="px-4 py-3 text-muted-foreground">
+                                                    {Array.isArray(task.doers_name) ? task.doers_name.join(', ') : (task.doers_name || '-')}
+                                                </td>
+                                            )}
                                             <td className="px-4 py-3 font-medium text-foreground">
                                                 <div title={task.task_title} className="line-clamp-2">
                                                     {task.task_title}
@@ -833,7 +856,10 @@ export default function SecurityData() {
                     {/* Mobile Card View */}
                     <div className="md:hidden divide-y divide-border/30">
                         {loading ? (
-                            <div className="px-4 py-8 text-center text-muted-foreground">Loading data...</div>
+                            <div className="px-4 py-16 text-center flex flex-col items-center justify-center gap-3">
+                                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                                <p className="text-sm font-medium text-muted-foreground">Loading data...</p>
+                            </div>
                         ) : filteredTasks.length === 0 ? (
                             <div className="px-4 py-8 text-center text-muted-foreground">No tasks found.</div>
                         ) : (
@@ -1041,7 +1067,52 @@ export default function SecurityData() {
                     />
                 )}
 
-                {/* Batch Confirm Modal */}
+                {/* Doer Name Modal */}
+                {isDoerModalOpen && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+                        <div className="bg-background rounded-xl shadow-xl w-full max-w-md animate-in zoom-in-95 duration-200">
+                            <div className="flex items-center justify-between p-4 border-b border-border">
+                                <h2 className="text-lg font-semibold">Submission Details</h2>
+                                <button onClick={() => setIsDoerModalOpen(false)} className="p-2 hover:bg-accent rounded-full text-muted-foreground">
+                                    <X className="h-5 w-5" />
+                                </button>
+                            </div>
+                            <form onSubmit={(e) => {
+                                e.preventDefault();
+                                confirmBatchSubmit(null, doerName);
+                            }} className="p-4 space-y-4">
+                                <div className="space-y-2">
+                                    <label className="text-sm font-medium">Doer Name <span className="text-destructive">*</span></label>
+                                    <input
+                                        required
+                                        type="text"
+                                        placeholder="Enter the name of the person who did the task"
+                                        value={doerName}
+                                        onChange={(e) => setDoerName(e.target.value)}
+                                        className="w-full px-3 py-2 rounded-lg border border-input bg-background text-sm focus:ring-2 focus:ring-primary/10 focus:border-primary outline-none transition-all"
+                                    />
+                                </div>
+                                <div className="pt-4 flex justify-end gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsDoerModalOpen(false)}
+                                        className="px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent rounded-lg transition-colors"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        disabled={loading || !doerName.trim()}
+                                        className="px-6 py-2 text-sm font-medium text-white bg-primary hover:bg-primary/90 rounded-lg shadow-sm disabled:opacity-50 flex items-center gap-2 transition-all"
+                                    >
+                                        {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+                                        Submit Tasks
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                )}
 
                 {/* Edit Info Modal */}
                 {isEditTaskOpen && (
@@ -1064,6 +1135,7 @@ export default function SecurityData() {
 function HistoryModal({ task, onClose }) {
     const [history, setHistory] = useState([])
     const [loading, setLoading] = useState(true)
+    const [isSubmittingTask, setIsSubmittingTask] = useState(false)
     const [filterMember, setFilterMember] = useState("")
     const [filterDate, setFilterDate] = useState("")
 

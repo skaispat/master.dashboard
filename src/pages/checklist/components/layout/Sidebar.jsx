@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from "react"
 import { Link, useLocation } from "react-router-dom"
-import { ClipboardList, LogOut, ChevronDown, ChevronRight, Menu } from 'lucide-react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
+import { MODULE_SIDEBAR_WIDTH, MODULE_DRAWER_WIDTH, MODULE_NAV_SCROLL } from '../../../../components/ModuleLayout'
 
 export default function Sidebar({
     routes,
@@ -59,8 +60,8 @@ export default function Sidebar({
         const dashboardPath = userRole === 'admin' ? '/checklist/dashboard/admin' : '/checklist/dashboard/user'
 
         return (
-            <aside className="hidden w-64 flex-shrink-0 border-r border-border bg-white md:flex md:flex-col shadow-sm h-full">
-                <nav className="flex-1 overflow-y-auto px-4 py-4 scrollbar-hide">
+            <aside className={`hidden ${MODULE_SIDEBAR_WIDTH} flex-shrink-0 border-r border-gray-100 bg-white md:flex md:flex-col h-full`}>
+                <nav className={`${MODULE_NAV_SCROLL} px-4 pt-4 scrollbar-hide`}>
                     <ul className="space-y-1.5">
                         {routes.map((route) => (
                             <li key={route.label}>
@@ -84,8 +85,8 @@ export default function Sidebar({
                                                 {visibleDepartments.map((category) => (
                                                     <li key={category.id}>
                                                         <Link
-                                                            to={category.link || `/dashboard/data/${category.id}`}
-                                                            className={`flex items-center gap-3 rounded-lg px-4 py-2 text-xs font-bold uppercase tracking-wider transition-colors ${location.pathname === (category.link || `/dashboard/data/${category.id}`)
+                                                            to={category.link || `/checklist/dashboard/data/${category.id}`}
+                                                            className={`flex items-center gap-3 rounded-lg px-4 py-2 text-xs font-bold uppercase tracking-wider transition-colors ${location.pathname === (category.link || `/checklist/dashboard/data/${category.id}`)
                                                                 ? "text-red-700 bg-red-50"
                                                                 : "text-gray-500 hover:text-red-600 hover:bg-red-50/50"
                                                                 }`}
@@ -114,31 +115,6 @@ export default function Sidebar({
                     </ul>
                 </nav>
 
-                {/* Minimal User Profile */}
-                <div className="p-4 border-t border-gray-100">
-                    <div className="flex items-center justify-between p-3 rounded-xl hover:bg-red-50 transition-all group">
-                        <div className="flex items-center gap-3">
-                            <div className="h-10 w-10 rounded-xl bg-red-600 flex items-center justify-center text-white shadow-lg shadow-red-900/20">
-                                <span className="text-sm font-black">{username ? username.charAt(0).toUpperCase() : 'U'}</span>
-                            </div>
-                            <div className="overflow-hidden">
-                                <p className="text-sm font-bold text-gray-900 truncate w-24">
-                                    {username || "User"}
-                                </p>
-                                <p className="text-[10px] text-red-600 font-black uppercase tracking-widest">
-                                    {userRole === "admin" ? "Admin" : "Member"}
-                                </p>
-                            </div>
-                        </div>
-                        <button
-                            onClick={onLogout}
-                            className="text-gray-400 hover:text-red-600 p-2 rounded-lg hover:bg-red-100/50 transition-all opacity-0 group-hover:opacity-100"
-                            title="Logout"
-                        >
-                            <LogOut className="h-5 w-5" />
-                        </button>
-                    </div>
-                </div>
             </aside>
         )
     }
@@ -149,9 +125,9 @@ export default function Sidebar({
         return (
             isMobileMenuOpen && (
                 <div className="fixed inset-0 z-[500] md:hidden">
-                    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setIsMobileMenuOpen(false)}></div>
-                    <div className="fixed inset-y-0 left-0 w-72 bg-white shadow-2xl border-r border-gray-100 pt-20">
-                        <nav className="flex-1 overflow-y-auto px-4 py-6">
+                    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setIsMobileMenuOpen(false)}></div>
+                    <div className={`fixed inset-y-0 left-0 ${MODULE_DRAWER_WIDTH} h-full flex flex-col bg-white shadow-2xl border-r border-gray-100`}>
+                        <nav className={`${MODULE_NAV_SCROLL} px-4 pt-4`}>
                             <ul className="space-y-1.5">
                                 {routes.map((route) => (
                                     <li key={route.label}>
@@ -175,8 +151,8 @@ export default function Sidebar({
                                                         {visibleDepartments.map((category) => (
                                                             <li key={category.id}>
                                                                 <Link
-                                                                    to={category.link || `/dashboard/data/${category.id}`}
-                                                                    className={`flex items-center gap-3 rounded-lg px-4 py-2 text-xs font-bold uppercase tracking-wider transition-colors ${location.pathname === (category.link || `/dashboard/data/${category.id}`)
+                                                                    to={category.link || `/checklist/dashboard/data/${category.id}`}
+                                                                    className={`flex items-center gap-3 rounded-lg px-4 py-2 text-xs font-bold uppercase tracking-wider transition-colors ${location.pathname === (category.link || `/checklist/dashboard/data/${category.id}`)
                                                                         ? "text-red-600 bg-red-50"
                                                                         : "text-gray-500 hover:text-red-600 hover:bg-red-50/50"
                                                                         }`}
@@ -207,22 +183,6 @@ export default function Sidebar({
                             </ul>
                         </nav>
 
-                        <div className="p-4 border-t border-gray-100">
-                            <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 border border-gray-100">
-                                <div className="flex items-center gap-3">
-                                    <div className="h-9 w-9 rounded-full bg-red-600 text-white flex items-center justify-center font-black text-xs shadow-sm">
-                                        {username ? username.charAt(0).toUpperCase() : 'U'}
-                                    </div>
-                                    <div>
-                                        <p className="text-sm font-bold text-gray-900">{username || "User"}</p>
-                                        <p className="text-[10px] text-red-600 font-black uppercase tracking-wider">{userRole}</p>
-                                    </div>
-                                </div>
-                                <button onClick={onLogout} className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors">
-                                    <LogOut className="h-5 w-5" />
-                                </button>
-                            </div>
-                        </div>
                     </div>
                 </div>
             )
@@ -231,8 +191,9 @@ export default function Sidebar({
 
     return (
         <>
-            <DesktopSidebar />
-            <MobileSidebar />
+            {/* Called as functions (not <Components />) so the menu is not rebuilt and keeps its scroll position */}
+            {DesktopSidebar()}
+            {MobileSidebar()}
         </>
     )
 }

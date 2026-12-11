@@ -40,65 +40,59 @@ const HelpVideo = () => {
     return (
         <AdminLayout>
             <div className="min-h-screen bg-muted/30 p-6 sm:p-10">
-                <div className="max-w-6xl mx-auto space-y-10">
-                    {/* Header Section */}
-                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 border-b border-gray-100 pb-8">
-                        <div className="flex items-center gap-5">
-                            <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-red-600 to-red-800 flex items-center justify-center shadow-lg shadow-red-900/20 rotate-3">
-                                <Video className="h-8 w-8 text-white" />
+                <div className="max-w-5xl mx-auto space-y-8">
+                    {/* Header */}
+                    <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+                        <div className="flex items-center gap-4 self-start">
+                            <div className="h-12 w-12 rounded-xl bg-primary/10 flex items-center justify-center">
+                                <Video className="h-6 w-6 text-primary" />
                             </div>
                             <div>
-                                <h1 className="text-3xl sm:text-4xl font-black tracking-tighter text-gray-900 uppercase">
-                                    Tutorial <span className="text-red-600">Video</span>
+                                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+                                    Help Video
                                 </h1>
-                                <p className="text-gray-500 mt-1 font-medium tracking-tight">
-                                    Master the system with our step-by-step video guidance
+                                <p className="text-muted-foreground mt-1">
+                                    Video tutorial and guidance for using the system
                                 </p>
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-4 bg-white border border-gray-100 rounded-2xl px-6 py-3 shadow-sm group hover:border-red-100 transition-all">
-                            <div className={`h-10 w-10 rounded-xl flex items-center justify-center transition-colors ${userRole === "admin" ? "bg-red-50 text-red-600 group-hover:bg-red-100" : "bg-blue-50 text-blue-600"}`}>
+                        <div className="flex items-center gap-3 bg-card border border-border rounded-full px-5 py-2.5 shadow-sm">
+                            <div className={`p-1.5 rounded-full ${userRole === "admin" ? "bg-primary/10" : "bg-green-500/10"}`}>
                                 {userRole === "admin" ? (
-                                    <Users className="h-5 w-5" />
+                                    <Users className="h-4 w-4 text-primary" />
                                 ) : (
-                                    <User className="h-5 w-5" />
+                                    <User className="h-4 w-4 text-green-600" />
                                 )}
                             </div>
-                            <div className="flex flex-col">
-                                <span className="text-xs font-black text-gray-900 uppercase tracking-widest leading-tight">
-                                    {username}
-                                </span>
-                                <span className={`text-[10px] font-bold uppercase tracking-widest ${userRole === "admin" ? "text-red-600" : "text-blue-600"}`}>
-                                    {userRole} Mode
-                                </span>
-                            </div>
+                            <span className="text-sm font-medium text-foreground">
+                                {username} <span className="text-muted-foreground">({userRole === "admin" ? "Admin" : "User"})</span>
+                            </span>
                         </div>
                     </div>
 
                     {/* Main Content */}
-                    <div className="grid grid-cols-1 lg:grid-cols-4 gap-10">
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                         {/* Video Section */}
-                        <div className="lg:col-span-3 space-y-6">
-                            <div className="flex items-center gap-3">
-                                <div className="h-2 w-2 rounded-full bg-red-600 animate-pulse"></div>
-                                <h2 className="text-xl font-black text-gray-900 uppercase tracking-tight">
-                                    {userRole === "admin" ? "Admin Excellence Walkthrough" : "Operator Success Guide"}
+                        <div className="lg:col-span-2 space-y-4">
+                            <div className="flex items-center gap-3 mb-2">
+                                <div className="h-2 w-2 rounded-full bg-primary animate-pulse"></div>
+                                <h2 className="text-lg font-semibold text-foreground">
+                                    {userRole === "admin" ? "Admin Dashboard Walkthrough" : "User Dashboard Walkthrough"}
                                 </h2>
                             </div>
 
-                            <div className="relative group bg-gray-900 rounded-[2.5rem] overflow-hidden shadow-2xl border-4 border-white aspect-video ring-1 ring-gray-100">
+                            <div className="relative group bg-black rounded-2xl overflow-hidden shadow-lg border border-border/50 aspect-video">
                                 {!isVideoPlaying ? (
-                                    <div className="absolute inset-0 flex items-center justify-center">
-                                        <div className="absolute inset-0 bg-gradient-to-t from-red-950/80 via-transparent to-transparent opacity-60"></div>
-                                        <div className="relative z-10 text-center">
+                                    <div className="absolute inset-0 flex items-center justify-center bg-zinc-900/50 group-hover:bg-zinc-900/40 transition-colors duration-300">
+                                        <div className="text-center">
                                             <button
                                                 onClick={handleVideoToggle}
-                                                className="bg-white text-red-600 rounded-3xl p-8 transition-all duration-500 transform group-hover:scale-110 shadow-[0_0_50px_rgba(255,255,255,0.3)] hover:shadow-[0_0_60px_rgba(255,255,255,0.5)] active:scale-95"
+                                                className="bg-primary hover:bg-primary/90 text-white rounded-full p-6 transition-all duration-300 transform group-hover:scale-110 shadow-xl"
                                             >
-                                                <Play className="h-12 w-12 fill-red-600 ml-1.5" />
+                                                <Play className="h-8 w-8 ml-1" />
                                             </button>
-                                            <p className="text-white font-black uppercase tracking-[0.3em] mt-8 text-xs drop-shadow-md">Initialize Training</p>
+                                            <p className="text-white/80 mt-4 text-sm font-medium tracking-wide">Click to start tutorial</p>
                                         </div>
                                     </div>
                                 ) : (
@@ -115,59 +109,66 @@ const HelpVideo = () => {
                                         ></iframe>
                                         <button
                                             onClick={handleVideoToggle}
-                                            className="absolute top-6 right-6 bg-black/40 hover:bg-red-600 text-white rounded-2xl p-3 transition-all backdrop-blur-md border border-white/10"
+                                            className="absolute top-4 right-4 bg-black/60 hover:bg-black/80 text-white rounded-full p-2 transition-colors backdrop-blur-sm"
                                         >
-                                            <X className="h-5 w-5" />
+                                            <X className="h-4 w-4" />
                                         </button>
                                     </div>
                                 )}
                             </div>
                         </div>
 
-                        {/* Learning Path */}
+                        {/* Description / Learning Points */}
                         <div className="lg:col-span-1">
-                            <div className="bg-white border border-gray-100 rounded-[2.5rem] p-8 h-full shadow-xl relative overflow-hidden group hover:border-red-100 transition-all">
-                                <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-red-600 to-red-800"></div>
-                                
-                                <h3 className="text-sm font-black text-gray-900 uppercase tracking-[0.2em] mb-8 flex items-center gap-3">
-                                    <ScrollText className="h-5 w-5 text-red-600" />
-                                    Training Path
+                            <div className="bg-card border border-border rounded-xl p-6 h-full shadow-sm">
+                                <h3 className="font-semibold text-foreground mb-6 flex items-center gap-2">
+                                    <ScrollText className="h-5 w-5 text-primary" />
+                                    What you'll learn
                                 </h3>
 
-                                <div className="space-y-6">
-                                    {(userRole === "admin" ? [
-                                        "User & Access Management",
-                                        "Task Creation Workflow",
-                                        "Real-time Performance Audit",
-                                        "Strategic Reporting Tools",
-                                        "Global System Settings"
-                                    ] : [
-                                        "Interface Navigation",
-                                        "Batch Task Processing",
-                                        "Interactive Checklists",
-                                        "Status Updates Logic",
-                                        "Delegation Management"
-                                    ]).map((text, i) => (
-                                        <div key={i} className="flex items-start gap-4 group/item">
-                                            <div className="mt-1 h-5 w-5 rounded-lg bg-gray-50 flex items-center justify-center text-[10px] font-black text-gray-400 group-hover/item:bg-red-600 group-hover/item:text-white transition-all duration-300">
-                                                0{i + 1}
-                                            </div>
-                                            <span className="text-xs font-bold text-gray-600 uppercase tracking-wider group-hover/item:text-gray-900 transition-colors">{text}</span>
-                                        </div>
-                                    ))}
-                                </div>
+                                <ul className="space-y-4">
+                                    {userRole === "admin" ? (
+                                        <>
+                                            {[
+                                                "Managing user accounts and permissions",
+                                                "Creating and assigning tasks to team",
+                                                "Monitoring system performance",
+                                                "Generating reports and insights",
+                                                "System configuration"
+                                            ].map((text, i) => (
+                                                <li key={i} className="flex items-start gap-3 text-sm text-muted-foreground">
+                                                    <span className="flex-shrink-0 mt-1 h-1.5 w-1.5 rounded-full bg-primary/70" />
+                                                    <span>{text}</span>
+                                                </li>
+                                            ))}
+                                        </>
+                                    ) : (
+                                        <>
+                                            {[
+                                                "Navigating the main dashboard",
+                                                "Completing tasks efficiently",
+                                                "Using the checklist system",
+                                                "Updating task status",
+                                                "Delegation tools usage"
+                                            ].map((text, i) => (
+                                                <li key={i} className="flex items-start gap-3 text-sm text-muted-foreground">
+                                                    <span className="flex-shrink-0 mt-1 h-1.5 w-1.5 rounded-full bg-green-500" />
+                                                    <span>{text}</span>
+                                                </li>
+                                            ))}
+                                        </>
+                                    )}
+                                </ul>
 
-                                <div className="mt-12 p-6 rounded-3xl bg-gray-50 border border-gray-100 relative group-hover:bg-red-50/50 transition-colors">
-                                    <div className="flex flex-col gap-4">
-                                        <div className="h-10 w-10 rounded-xl bg-white flex items-center justify-center shadow-sm">
-                                            <Users className="h-5 w-5 text-red-600" />
-                                        </div>
+                                <div className="mt-8 p-4 rounded-lg bg-secondary/50 border border-border/50">
+                                    <div className="flex gap-3">
+                                        <Users className="h-5 w-5 text-muted-foreground flex-shrink-0" />
                                         <div>
-                                            <p className="text-[10px] text-red-600 font-black uppercase tracking-widest mb-1">
-                                                Support Active
+                                            <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider mb-1">
+                                                Need more help?
                                             </p>
-                                            <p className="text-xs font-bold text-gray-600 leading-relaxed">
-                                                Need personalized training? Our team is available for live sessions.
+                                            <p className="text-sm text-foreground">
+                                                Contact support for additional assistance with using these features.
                                             </p>
                                         </div>
                                     </div>

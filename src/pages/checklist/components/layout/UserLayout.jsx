@@ -32,12 +32,12 @@ const UserLayout = ({ children }) => {
 
   const routes = isAdmin
     ? [
-      { href: "/admin/dashboard", label: "Dashboard", icon: "home" },
+      { href: "/admin/checklist/dashboard", label: "Dashboard", icon: "home" },
       { href: "/admin/assign-task", label: "Assign Task", icon: "check-square" },
       { href: "/admin/tasks", label: "All Tasks", icon: "clipboard-list" },
     ]
     : [
-      { href: "/user/dashboard", label: "Dashboard", icon: "home" },
+      { href: "/user/checklist/dashboard", label: "Dashboard", icon: "home" },
       { href: "/user/tasks", label: "My Tasks", icon: "clipboard-list" },
       { href: "/user/completed-tasks", label: "Completed Tasks", icon: "check-square" },
       { href: "/user/profile", label: "Profile", icon: "user" },
@@ -61,17 +61,16 @@ const UserLayout = ({ children }) => {
   }
 
   return (
-    <div className="flex w-full h-full overflow-hidden bg-background">
-      {/* Sidebar for desktop (Hiding internal one to use Unified feel if possible, but keeping it for now as per "don't change logic") */}
-      <aside className="hidden w-64 flex-shrink-0 border-r border-green-200 bg-white md:flex md:flex-col">
-        {/* ... Sidebar content ... */}
-        <div className="flex h-14 items-center border-b border-green-200 px-4 bg-gradient-to-r from-green-50 to-teal-50">
+    <div className="flex h-screen overflow-hidden bg-gradient-to-br from-green-50 to-teal-50 dark:from-gray-900 dark:to-teal-950">
+      {/* Sidebar for desktop */}
+      <aside className="hidden w-64 flex-shrink-0 border-r border-green-200 dark:border-teal-800 bg-white dark:bg-gray-950 md:flex md:flex-col">
+        <div className="flex h-14 items-center border-b border-green-200 dark:border-teal-800 px-4 bg-gradient-to-r from-green-100 to-teal-100 dark:from-green-900 dark:to-teal-900">
           <Link
-            to={isAdmin ? "/checklist/dashboard/admin" : "/checklist/dashboard/user"}
-            className="flex items-center gap-2 font-semibold text-green-700"
+            to={isAdmin ? "/admin/checklist/dashboard" : "/user/checklist/dashboard"}
+            className="flex items-center gap-2 font-semibold text-green-700 dark:text-green-300"
           >
-            <i className="fas fa-clipboard-list h-5 w-5 text-green-600"></i>
-            <span className="text-xs uppercase font-black tracking-widest">Checklist</span>
+            <i className="fas fa-clipboard-list h-5 w-5 text-green-600 dark:text-green-400"></i>
+            <span>Checklist & Delegation</span>
           </Link>
         </div>
         <nav className="flex-1 overflow-y-auto p-2">
@@ -81,8 +80,8 @@ const UserLayout = ({ children }) => {
                 <Link
                   to={route.href}
                   className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors ${location.pathname === route.href
-                    ? "bg-green-100 text-green-700"
-                    : "text-gray-700 hover:bg-green-50"
+                    ? "bg-gradient-to-r from-green-100 to-teal-100 text-green-700 dark:from-green-900 dark:to-teal-900 dark:text-green-300"
+                    : "text-gray-700 hover:bg-green-50 dark:text-gray-300 dark:hover:bg-gray-800"
                     }`}
                 >
                   {getIcon(route.icon)}
@@ -92,24 +91,127 @@ const UserLayout = ({ children }) => {
             ))}
           </ul>
         </nav>
+        <div className="border-t border-green-200 dark:border-teal-800 p-4 bg-gradient-to-r from-green-50 to-teal-50 dark:from-green-950 dark:to-teal-950">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="h-8 w-8 rounded-full bg-gradient-to-r from-green-500 to-teal-500 flex items-center justify-center">
+                <span className="text-sm font-medium text-white">
+                  {username ? username.charAt(0).toUpperCase() : 'U'}
+                </span>
+              </div>
+              <div>
+                <p className="text-sm font-medium text-green-700 dark:text-green-300">
+                  {isAdmin ? 'Admin' : 'Staff Member'}
+                </p>
+                <p className="text-xs text-green-600 dark:text-green-400">
+                  {username}
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={handleLogout}
+              className="text-green-700 hover:text-green-900 dark:text-green-300 dark:hover:text-green-100"
+            >
+              <i className="fas fa-sign-out-alt h-4 w-4"></i>
+              <span className="sr-only">Log out</span>
+            </button>
+          </div>
+        </div>
       </aside>
 
-      {/* Main content */}
-      <div className="flex flex-1 flex-col overflow-hidden bg-muted/10">
-        {/* Mobile menu button (Visible when sidebar is hidden) */}
-        <div className="md:hidden flex items-center p-4 bg-white border-b border-border">
-          <button
-            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            className="text-foreground p-2 rounded-lg hover:bg-accent transition-colors"
-          >
-            <i className="fas fa-bars h-6 w-6"></i>
-          </button>
-          <span className="ml-4 font-black text-primary text-xs uppercase tracking-widest whitespace-nowrap">Checklist</span>
-        </div>
+      {/* Mobile sidebar backdrop */}
+      <div
+        className={`fixed inset-0 z-50 bg-black bg-opacity-50 md:hidden ${isMobileMenuOpen ? "block" : "hidden"}`}
+        onClick={() => setIsMobileMenuOpen(false)}
+      ></div>
 
+      {/* Mobile sidebar */}
+      <div
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white dark:bg-gray-950 transform ${isMobileMenuOpen ? "translate-x-0" : "-translate-x-full"} transition-transform duration-200 ease-in-out md:hidden`}
+      >
+        <div className="flex h-14 items-center border-b border-green-200 dark:border-teal-800 px-4 bg-gradient-to-r from-green-100 to-teal-100 dark:from-green-900 dark:to-teal-900">
+          <Link
+            to={isAdmin ? "/admin/checklist/dashboard" : "/user/checklist/dashboard"}
+            className="flex items-center gap-2 font-semibold text-green-700 dark:text-green-300"
+            onClick={() => setIsMobileMenuOpen(false)}
+          >
+            <i className="fas fa-clipboard-list h-5 w-5 text-green-600 dark:text-green-400"></i>
+            <span>Checklist & Delegation</span>
+          </Link>
+        </div>
+        <nav className="flex-1 overflow-y-auto p-2 bg-white dark:bg-gray-950">
+          <ul className="space-y-1">
+            {routes.map((route) => (
+              <li key={route.href}>
+                <Link
+                  to={route.href}
+                  className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors ${location.pathname === route.href
+                    ? "bg-gradient-to-r from-green-100 to-teal-100 text-green-700 dark:from-green-900 dark:to-teal-900 dark:text-green-300"
+                    : "text-gray-700 hover:bg-green-50 dark:text-gray-300 dark:hover:bg-gray-800"
+                    }`}
+                  onClick={() => setIsMobileMenuOpen(false)}
+                >
+                  {getIcon(route.icon)}
+                  {route.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="border-t border-green-200 dark:border-teal-800 p-4 bg-gradient-to-r from-green-50 to-teal-50 dark:from-green-950 dark:to-teal-950">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="h-8 w-8 rounded-full bg-gradient-to-r from-green-500 to-teal-500 flex items-center justify-center">
+                <span className="text-sm font-medium text-white">
+                  {username ? username.charAt(0).toUpperCase() : 'U'}
+                </span>
+              </div>
+              <div>
+                <p className="text-sm font-medium text-green-700 dark:text-green-300">
+                  {isAdmin ? 'Admin' : 'Staff Member'}
+                </p>
+                <p className="text-xs text-green-600 dark:text-green-400">
+                  {username}
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={handleLogout}
+              className="text-green-700 hover:text-green-900 dark:text-green-300 dark:hover:text-green-100"
+            >
+              <i className="fas fa-sign-out-alt h-4 w-4"></i>
+              <span className="sr-only">Log out</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Main content */}
+      <div className="flex flex-1 flex-col overflow-hidden">
+        <header className="flex h-14 items-center justify-between border-b border-green-200 dark:border-teal-800 bg-white dark:bg-gray-950 px-4 md:px-6">
+          <button
+            className="md:hidden text-green-700 dark:text-green-300"
+            onClick={() => setIsMobileMenuOpen(true)}
+          >
+            <i className="fas fa-bars h-5 w-5"></i>
+            <span className="sr-only">Toggle menu</span>
+          </button>
+          <h1 className="text-lg font-semibold text-green-700 dark:text-green-300">
+            {isAdmin ? 'Admin Dashboard' : 'Staff Dashboard'}
+          </h1>
+        </header>
         <main className="flex-1 overflow-y-auto p-4 md:p-6">
           {children}
         </main>
+        <div className="flex-shrink-0 p-4 border-t border-green-200 dark:border-teal-800 bg-white dark:bg-gray-950 flex flex-col md:flex-row items-center justify-between text-xs text-gray-500 dark:text-gray-400">
+          <div className="hidden md:block w-1/3"></div>
+          <div className="flex justify-center w-full md:w-1/3">
+            <span>Powered by <span className="font-semibold text-[#991B1B]">Botivate</span></span>
+          </div>
+          <div className="flex justify-center md:justify-end w-full md:w-1/3 text-center md:text-right mt-2 md:mt-0">
+            <span>© 2025 Botivate Services LLP. All rights reserved.</span>
+          </div>
+        </div>
       </div>
     </div>
   )

@@ -17,78 +17,72 @@ const License = () => {
     return (
         <AdminLayout>
             <div className="min-h-screen bg-muted/30 p-6 sm:p-10">
-                <div className="max-w-4xl mx-auto space-y-10">
+                <div className="max-w-4xl mx-auto space-y-8">
                     {/* Header */}
-                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-gray-100 pb-8">
-                        <div className="flex items-center gap-5">
-                            <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-red-600 to-red-800 flex items-center justify-center shadow-lg shadow-red-900/20 rotate-3 transition-transform hover:rotate-0 duration-300">
-                                <KeyRound className="h-8 w-8 text-white" />
+                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                        <div className="flex items-center gap-4">
+                            <div className="h-12 w-12 rounded-xl bg-primary/10 flex items-center justify-center">
+                                <KeyRound className="h-6 w-6 text-primary" />
                             </div>
                             <div>
-                                <h1 className="text-3xl sm:text-4xl font-black tracking-tighter text-gray-900 uppercase">
-                                    License <span className="text-red-600">Agreement</span>
+                                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+                                    License Agreement
                                 </h1>
-                                <p className="text-gray-500 mt-1 font-medium tracking-tight">
-                                    Software license terms and conditions for industrial use
+                                <p className="text-muted-foreground mt-1">
+                                    Software license terms and conditions
                                 </p>
                             </div>
                         </div>
                     </div>
 
                     {/* License Content */}
-                    <div className="bg-white rounded-[2.5rem] border border-gray-100 shadow-xl overflow-hidden relative group">
-                        <div className="absolute top-0 right-0 w-64 h-64 bg-red-50 rounded-full blur-3xl -mr-32 -mt-32 opacity-50 group-hover:bg-red-100 transition-colors duration-700"></div>
-                        
-                        <div className="p-8 sm:p-12 space-y-12 relative z-10">
+                    <div className="bg-card text-card-foreground rounded-xl border border-border shadow-sm overflow-hidden">
+                        <div className="p-8 space-y-8">
                             {/* Copyright Notice */}
-                            <div className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-red-900 to-red-950 p-10 border border-white/10 shadow-2xl">
-                                <div className="absolute top-0 right-0 -mt-8 -mr-8 h-40 w-40 rounded-full bg-red-600/10 blur-3xl"></div>
-                                <div className="absolute bottom-0 left-0 -mb-8 -ml-8 h-40 w-40 rounded-full bg-red-600/10 blur-3xl"></div>
+                            <div className="relative overflow-hidden rounded-xl bg-secondary/50 p-8 border border-border/50">
+                                <div className="absolute top-0 right-0 -mt-4 -mr-4 h-24 w-24 rounded-full bg-primary/5 blur-2xl"></div>
+                                <div className="absolute bottom-0 left-0 -mb-4 -ml-4 h-24 w-24 rounded-full bg-primary/5 blur-2xl"></div>
 
-                                <div className="relative text-center space-y-6">
-                                    <div className="inline-block px-4 py-1.5 rounded-full bg-white/10 border border-white/20 text-xs font-black tracking-[0.2em] text-white/90 uppercase">
-                                        Exclusive Software Rights
-                                    </div>
-                                    <div className="text-2xl sm:text-3xl font-black tracking-tight text-white uppercase italic">
+                                <div className="relative text-center space-y-4">
+                                    <div className="text-lg font-semibold tracking-wide text-primary">
                                         © BOTIVATE SERVICES LLP
                                     </div>
-                                    <p className="text-white/70 leading-relaxed max-w-2xl mx-auto text-sm font-medium">
-                                        This software is developed exclusively by Botivate Services LLP for its enterprise clients.
+                                    <p className="text-muted-foreground leading-relaxed max-w-2xl mx-auto">
+                                        This software is developed exclusively by Botivate Services LLP for use by its clients.
                                         Unauthorized use, distribution, or copying of this software is strictly prohibited and
-                                        governed by international intellectual property laws.
+                                        may result in legal action.
                                     </p>
                                 </div>
                             </div>
 
+                            {/* Divider */}
+                            <div className="h-px bg-border w-full"></div>
+
                             {/* Contact Information */}
-                            <div className="flex flex-col items-center justify-center space-y-8">
-                                <div className="text-center space-y-3">
-                                    <h4 className="text-lg font-black text-gray-900 uppercase tracking-widest">Connect with Support</h4>
-                                    <p className="text-sm text-gray-500 font-medium">
-                                        Need technical assistance or license verification? Our team is here to help.
+                            <div className="flex flex-col items-center justify-center space-y-6">
+                                <div className="text-center space-y-2">
+                                    <h4 className="font-semibold text-foreground">Contact Support</h4>
+                                    <p className="text-sm text-muted-foreground">
+                                        For license inquiries or technical support, please contact our team
                                     </p>
                                 </div>
 
-                                <div className="flex flex-col sm:flex-row gap-5 w-full justify-center">
+                                <div className="flex flex-col sm:flex-row gap-4 w-full justify-center">
                                     <a
                                         href="mailto:info@botivate.in"
-                                        className="flex items-center justify-center gap-4 px-8 py-4 rounded-2xl bg-white border border-gray-100 text-gray-900 hover:text-red-600 hover:border-red-100 hover:bg-red-50 transition-all duration-300 group shadow-sm hover:shadow-md"
+                                        className="flex items-center justify-center gap-3 px-6 py-3 rounded-lg bg-secondary hover:bg-secondary/80 text-secondary-foreground transition-colors border border-border/50 group"
                                     >
-                                        <div className="h-10 w-10 rounded-xl bg-gray-50 flex items-center justify-center group-hover:bg-red-100 transition-colors">
-                                            <span className="text-xl">📧</span>
-                                        </div>
-                                        <span className="font-bold tracking-tight uppercase text-xs">info@botivate.in</span>
+                                        <span className="text-xl group-hover:scale-110 transition-transform duration-200">📧</span>
+                                        <span className="font-medium">info@botivate.in</span>
                                     </a>
                                     <a
                                         href="https://www.botivate.in"
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="flex items-center justify-center gap-4 px-8 py-4 rounded-2xl bg-red-600 text-white hover:bg-red-700 transition-all duration-300 group shadow-lg shadow-red-900/20"
+                                        className="flex items-center justify-center gap-3 px-6 py-3 rounded-lg bg-secondary hover:bg-secondary/80 text-secondary-foreground transition-colors border border-border/50 group"
                                     >
-                                        <div className="h-10 w-10 rounded-xl bg-white/10 flex items-center justify-center group-hover:bg-white/20 transition-colors">
-                                            <span className="text-xl">🌐</span>
-                                        </div>
-                                        <span className="font-bold tracking-tight uppercase text-xs">www.botivate.in</span>
+                                        <span className="text-xl group-hover:scale-110 transition-transform duration-200">🌐</span>
+                                        <span className="font-medium">www.botivate.in</span>
                                     </a>
                                 </div>
                             </div>

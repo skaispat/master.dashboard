@@ -78,33 +78,47 @@ const UserDashboard = () => {
             const today = new Date()
             today.setHours(0, 0, 0, 0)
 
+            const parseLocalDateStr = (dateStr: string | null | undefined) => {
+                if (!dateStr) return null
+                const raw = String(dateStr).trim()
+                if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+                    const [y, m, d] = raw.split('-').map(Number)
+                    return new Date(y, m - 1, d)
+                }
+                const d = new Date(raw)
+                if (isNaN(d.getTime())) return null
+                return new Date(d.getFullYear(), d.getMonth(), d.getDate())
+            }
+
             const processedTasks = tasksData.map(t => {
                 const isCompleted = t.status === "Yes"
-                const taskDate = t.task_start_date ? new Date(t.task_start_date) : null
+                const isPendingApproval = t.status === "pending_approval"
+                const isRejected = t.status === "rejected"
+                const effectiveDueDate = parseLocalDateStr(t.target_date || t.task_start_date)
                 let derivedStatus = 'pending'
 
                 if (isCompleted) {
                     derivedStatus = 'completed'
-                } else if (taskDate) {
-                    const d = new Date(taskDate)
-                    d.setHours(0, 0, 0, 0)
-                    if (d < today) derivedStatus = 'overdue'
+                } else if (isPendingApproval) {
+                    derivedStatus = 'pending_approval'
+                } else if (isRejected) {
+                    derivedStatus = 'rejected'
+                } else if (effectiveDueDate && effectiveDueDate < today) {
+                    derivedStatus = 'overdue'
                 }
 
                 return {
                     ...t,
                     title: t.task_title,
-                    displayDate: t.task_start_date ? new Date(t.task_start_date).toLocaleDateString("en-GB", {
-                        day: "2-digit",
-                        month: "short",
-                        year: "numeric"
-                    }) : "N/A",
+                    displayDate: t.task_start_date ? formatDate(t.task_start_date) : "N/A",
+                    displayTargetDate: t.target_date ? formatDate(t.target_date) : null,
                     derivedStatus,
                     frequency: t.freq
                 }
             })
 
-            const todayStr = new Date().toLocaleDateString('en-CA')
+            const __d = new Date();
+            const todayStr = `${__d.getFullYear()}-${String(__d.getMonth() + 1).padStart(2, '0')}-${String(__d.getDate()).padStart(2, '0')}`;
 
             // Filter tasks to only include those till today for stats
             const tasksTillToday = processedTasks.filter(t => t.task_start_date && t.task_start_date.substring(0, 10) <= todayStr)
@@ -112,8 +126,15 @@ const UserDashboard = () => {
             const total = tasksTillToday.length
             const completed = tasksTillToday.filter(t => t.derivedStatus === 'completed').length
             const overdue = tasksTillToday.filter(t => t.derivedStatus === 'overdue').length
-            // Pending is strictly today's pending
-            const pending = tasksTillToday.filter(t => t.task_start_date && t.task_start_date.substring(0, 10) === todayStr && t.derivedStatus === 'pending').length
+            // Pending is pending_approval OR pending with target_date >= today (or task_start_date === today when no target_date)
+            const pending = tasksTillToday.filter(t =>
+                t.derivedStatus === 'pending_approval' ||
+                (t.derivedStatus === 'pending' && (
+                    t.target_date
+                        ? t.target_date.substring(0, 10) >= todayStr
+                        : (t.task_start_date && t.task_start_date.substring(0, 10) === todayStr)
+                ))
+            ).length
 
             const completionRate = total > 0 ? Math.round((completed / total) * 100) : 0
 
@@ -138,17 +159,30 @@ const UserDashboard = () => {
         const today = new Date()
         today.setHours(0, 0, 0, 0)
 
+        const parseDue = (dateStr: string | null | undefined) => {
+            if (!dateStr) return null
+            const raw = String(dateStr).trim()
+            if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+                const [y, m, d] = raw.split('-').map(Number)
+                return new Date(y, m - 1, d)
+            }
+            const d = new Date(raw)
+            if (isNaN(d.getTime())) return null
+            return new Date(d.getFullYear(), d.getMonth(), d.getDate())
+        }
+
         // Sorting helper
-        const sortByDate = (a: any, b: any) => new Date(a.task_start_date).getTime() - new Date(b.task_start_date).getTime()
-
-
+        const sortByDate = (a: any, b: any) => {
+            const da = parseDue(a.target_date || a.task_start_date)?.getTime() || 0
+            const db = parseDue(b.target_date || b.task_start_date)?.getTime() || 0
+            return da - db
+        }
 
         if (view === "upcoming") {
             return tasks
                 .filter(t => {
-                    const dueDate = new Date(t.task_start_date)
-                    dueDate.setHours(0, 0, 0, 0)
-                    return t.status !== "Yes" && dueDate >= today
+                    const dueDate = parseDue(t.target_date || t.task_start_date)
+                    return t.status !== "Yes" && dueDate && dueDate >= today
                 })
                 .sort(sortByDate)
                 .slice(0, 5)
@@ -157,9 +191,8 @@ const UserDashboard = () => {
         if (view === "overdue") {
             return tasks
                 .filter(t => {
-                    const dueDate = new Date(t.task_start_date)
-                    dueDate.setHours(0, 0, 0, 0)
-                    return t.status !== "Yes" && dueDate < today
+                    const dueDate = parseDue(t.target_date || t.task_start_date)
+                    return t.status !== "Yes" && dueDate && dueDate < today
                 })
                 .sort(sortByDate)
         }
@@ -169,6 +202,15 @@ const UserDashboard = () => {
 
     const formatDate = (dateString: string) => {
         if (!dateString) return "N/A"
+        const raw = String(dateString).trim()
+        if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+            const [y, m, d] = raw.split('-').map(Number)
+            return new Date(y, m - 1, d).toLocaleDateString("en-GB", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric"
+            })
+        }
         return new Date(dateString).toLocaleDateString("en-GB", {
             day: "2-digit",
             month: "short",
@@ -201,7 +243,7 @@ const UserDashboard = () => {
                     </div>
                     <Link
                         to="/checklist/dashboard/user/tasks"
-                        className="group inline-flex items-center gap-2 rounded-lg bg-red-600 px-5 py-2.5 text-xs font-black uppercase tracking-widest text-white shadow-sm transition-all hover:bg-red-700 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-red-600 focus:ring-offset-2"
+                        className="group inline-flex items-center gap-2 rounded-lg bg-[#991B1B] px-5 py-2.5 text-sm font-medium text-white shadow-sm transition-all hover:bg-[#7f1616] hover:shadow-md focus:outline-none focus:ring-2 focus:ring-[#991B1B] focus:ring-offset-2"
                     >
                         View All Tasks
                         <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
@@ -377,11 +419,16 @@ const UserDashboard = () => {
                                                         {task.task_description}
                                                     </p>
 
-                                                    <div className="mt-2 flex items-center gap-4 text-xs text-gray-500">
+                                                    <div className="mt-2 flex flex-wrap items-center gap-4 text-xs text-gray-500">
                                                         <span className="flex items-center gap-1">
                                                             <Clock className="h-3 w-3" />
                                                             Due: {formatDate(task.task_start_date)}
                                                         </span>
+                                                        {task.target_date && (
+                                                            <span className="flex items-center gap-1 font-medium text-[#991B1B]">
+                                                                Target: {formatDate(task.target_date)}
+                                                            </span>
+                                                        )}
                                                     </div>
                                                 </div>
                                             </div>
@@ -401,12 +448,16 @@ const UserDashboard = () => {
                     onClose={() => setStatModal({ ...statModal, isOpen: false })}
                     title={statModal.title}
                     tasks={tasks.filter(t => {
-                        const todayStr = new Date().toLocaleDateString('en-CA');
+                        const __d = new Date();
+                        const todayStr = `${__d.getFullYear()}-${String(__d.getMonth() + 1).padStart(2, '0')}-${String(__d.getDate()).padStart(2, '0')}`;
                         const isTillToday = t.task_start_date && t.task_start_date.substring(0, 10) <= todayStr;
                         const isToday = t.task_start_date && t.task_start_date.substring(0, 10) === todayStr;
 
                         if (statModal.type === 'all') return isTillToday;
-                        if (statModal.type === 'pending') return isToday && t.derivedStatus === 'pending';
+                        if (statModal.type === 'pending') {
+                            const hasFutureOrTodayTarget = t.target_date && t.target_date.substring(0, 10) >= todayStr;
+                            return isTillToday && (t.derivedStatus === 'pending_approval' || (t.derivedStatus === 'pending' && (hasFutureOrTodayTarget || isToday)));
+                        }
 
                         // For overdue and completed, we already filter by status, 
                         // but we must also ensure they are from the "till today" set
@@ -433,10 +484,10 @@ const StatCard = ({ title, value, description, icon, accentColor = "gray", alert
     const colorKey = alert ? "red" : accentColor;
 
     const colorStyles = {
-        blue: { border: "border-red-200", icon: "text-red-600", bg: "bg-red-50", shadow: "hover:shadow-red-200/50" },
+        blue: { border: "border-blue-200", icon: "text-blue-600", bg: "bg-blue-50", shadow: "hover:shadow-blue-200/50" },
         green: { border: "border-green-200", icon: "text-green-600", bg: "bg-green-50", shadow: "hover:shadow-green-200/50" },
         amber: { border: "border-amber-200", icon: "text-amber-600", bg: "bg-amber-50", shadow: "hover:shadow-amber-200/50" },
-        red: { border: "border-red-300", icon: "text-red-800", bg: "bg-red-50/80", shadow: "hover:shadow-red-900/10" },
+        red: { border: "border-red-200", icon: "text-red-600", bg: "bg-red-50", shadow: "hover:shadow-red-200/50" },
         gray: { border: "border-gray-200", icon: "text-gray-500", bg: "bg-gray-50", shadow: "hover:shadow-gray-200/50" }
     }
 
@@ -472,9 +523,9 @@ const StatCard = ({ title, value, description, icon, accentColor = "gray", alert
 const ViewTabButton = ({ active, onClick, label }: { active: boolean; onClick: () => void; label: string }) => (
     <button
         onClick={onClick}
-        className={`rounded-md py-2 text-sm font-black uppercase tracking-widest transition-all ${active
-            ? "bg-red-600 text-white shadow-md shadow-red-900/20"
-            : "text-gray-500 hover:bg-red-50 hover:text-red-700"
+        className={`rounded-md py-2 text-sm font-medium transition-all ${active
+            ? "bg-[#991B1B] text-white shadow-sm"
+            : "text-gray-600 hover:bg-white/50 hover:text-gray-900"
             }`}
     >
         {label}
@@ -562,6 +613,7 @@ const StatTasksModal = ({ isOpen, onClose, title, tasks }: { isOpen: boolean; on
                                             <th className="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Task Title</th>
                                             <th className="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Assigned To</th>
                                             <th className="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Due Date</th>
+                                            <th className="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Target Date</th>
                                             <th className="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Frequency</th>
                                         </tr>
                                     </thead>
@@ -588,6 +640,9 @@ const StatTasksModal = ({ isOpen, onClose, title, tasks }: { isOpen: boolean; on
                                                     <div className="text-sm text-gray-600 font-mono">{task.displayDate}</div>
                                                 </td>
                                                 <td className="px-6 py-4 whitespace-nowrap">
+                                                    <div className="text-sm text-gray-600 font-mono">{task.displayTargetDate || '-'}</div>
+                                                </td>
+                                                <td className="px-6 py-4 whitespace-nowrap">
                                                     <span className="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded-md">
                                                         {task.frequency}
                                                     </span>
@@ -610,6 +665,11 @@ const StatTasksModal = ({ isOpen, onClose, title, tasks }: { isOpen: boolean; on
                                                 <div className="text-xs text-gray-500">
                                                     Due: {task.displayDate}
                                                 </div>
+                                                {task.displayTargetDate && (
+                                                    <div className="text-xs text-[#991B1B] font-medium">
+                                                        Target: {task.displayTargetDate}
+                                                    </div>
+                                                )}
                                             </div>
                                             <span className={`shrink-0 inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-medium capitalize 
                                                 ${task.derivedStatus === 'completed' ? 'bg-green-100 text-green-800' :

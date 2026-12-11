@@ -10,6 +10,7 @@ const AVAILABLE_PAGES = [
     { id: 'tasks', label: 'My Tasks' },
     { id: 'assign_task', label: 'Assign Task' },
     { id: 'admin_approval', label: 'Admin Approval' },
+    { id: 'observations', label: 'Observations' },
     { id: 'delegated_tasks', label: 'Delegated Tasks' },
     { id: 'mill_gate_pass', label: 'Mill Gate Pass' },
     { id: 'data_pages', label: 'Department / Data Pages' },

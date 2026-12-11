@@ -17,13 +17,15 @@ export default defineConfig({
       registerType: 'autoUpdate',
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
-        globIgnores: ['**/stats.html']
+        globIgnores: ['**/stats.html'],
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024
       }
     }),
-    visualizer({
+    // Bundle report only on demand (ANALYZE=true npm run build), never published with a normal deploy
+    process.env.ANALYZE === 'true' && visualizer({
       open: false,
       gzipSize: true,
-      filename: 'dist/stats.html',
+      filename: 'stats.html',
     }),
   ],
   build: {
