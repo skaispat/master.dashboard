@@ -1,12 +1,19 @@
-import { useState, useEffect, useMemo } from 'react';
+import { Fragment, useState, useEffect, useMemo } from 'react';
 import { Pagination } from '../components/common/Pagination';
 import { ordersApi } from '../api/ordersApi';
 import { projectOrdersApi } from '../api/projectOrdersApi';
-import { dispatchApi, withDispatchStatus } from '../api/dispatchApi';
+import {
+  dispatchApi,
+  withDispatchStatus,
+  lotDispatchKey,
+  lotDispatchTotals,
+  sectionDispatchKey,
+  sectionDispatchTotals,
+} from '../api/dispatchApi';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import { resolveBrandForUser } from '../data/constants';
-import { Search, AlertTriangle, RefreshCw, Download } from 'lucide-react';
+import { Search, AlertTriangle, RefreshCw, Download, Layers } from 'lucide-react';
 
 // Orders with less than this left to dispatch count as fully dispatched
 const QTY_EPSILON = 0.001;
@@ -29,12 +36,79 @@ const rateLabel = (rates) => {
   return `${fmtRate(list[0])} – ${fmtRate(list[list.length - 1])}`;
 };
 
-// Project order rates: item / lot rates, else order value / order qty
-const projectRates = (o) => {
-  const rates = (o.items || []).map((it) => parseFloat(it.rate) || 0).filter((r) => r > 0);
+// Project order rates: section / lot / item rates, else order value / order qty
+const projectRates = (o, sections = []) => {
+  const secRates = sections.map((s) => Number(s.rate) || 0).filter((r) => r > 0);
+  const itemRates = (o.items || []).map((it) => parseFloat(it.rate) || 0).filter((r) => r > 0);
+  const rates = [...new Set([...secRates, ...itemRates])];
   if (rates.length) return rates;
   const qty = Number(o.total_qty) || 0;
   return qty > 0 && Number(o.total_value) > 0 ? [Number(o.total_value) / qty] : [];
+};
+
+// Build section-wise ordered / dispatched / pending breakdown for a project order
+const buildProjectSections = (o, orderDispatches = []) => {
+  const lTotals = lotDispatchTotals(orderDispatches);
+  const sTotals = sectionDispatchTotals(orderDispatches);
+  const deliveries = Array.isArray(o.deliveries) ? o.deliveries : [];
+  const rows = [];
+
+  for (const d of deliveries) {
+    const lots = Array.isArray(d.lotsList) ? d.lotsList : [];
+    for (const l of lots) {
+      const secs = Array.isArray(l.sections) ? l.sections : [];
+      if (secs.length > 0) {
+        secs.forEach((s, si) => {
+          const sKey = sectionDispatchKey(d.key, l.key, s.key ?? si);
+          const ord = Number(s.qty) || 0;
+          let disp = sTotals.get(sKey) || 0;
+          if (secs.length === 1 && disp === 0) {
+            disp = lTotals.get(lotDispatchKey(d.key, l.key)) || 0;
+          }
+          rows.push({
+            key: sKey,
+            consigneeName: d.consignee_name || '',
+            lotNo: l.lot_no || '',
+            section: s.section || l.section || d.section || 'Standard',
+            grade: s.grade || l.grade || d.grade || '',
+            rate: Number(s.price) || Number(l.price) || 0,
+            orderQty: ord,
+            dispatchQty: disp,
+            pendingQty: Math.max(0, ord - disp),
+          });
+        });
+      } else {
+        const lKey = lotDispatchKey(d.key, l.key);
+        const ord = Number(l.qty) || 0;
+        const disp = lTotals.get(lKey) || 0;
+        rows.push({
+          key: lKey,
+          consigneeName: d.consignee_name || '',
+          lotNo: l.lot_no || '',
+          section: l.section || d.section || 'Standard',
+          grade: l.grade || d.grade || '',
+          rate: Number(l.price) || 0,
+          orderQty: ord,
+          dispatchQty: disp,
+          pendingQty: Math.max(0, ord - disp),
+        });
+      }
+    }
+  }
+
+  if (rows.length > 0) return rows;
+
+  return (Array.isArray(o.items) ? o.items : []).map((it, idx) => ({
+    key: `item-${idx}`,
+    consigneeName: '',
+    lotNo: it.lotNo || '',
+    section: it.section || it.size || it.productName || 'Standard',
+    grade: it.grade || '',
+    rate: Number(it.rate) || 0,
+    orderQty: Number(it.qty) || 0,
+    dispatchQty: null,
+    pendingQty: null,
+  }));
 };
 
 // Retail party: distributor (and dealer when booked for one), else the firm / brand
@@ -57,6 +131,7 @@ export const PendencyReportPage = () => {
   const [error, setError] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState('all'); // 'all' | 'retail' | 'project'
+  const [viewMode, setViewMode] = useState('section'); // 'section' | 'order'
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
@@ -99,9 +174,13 @@ export const PendencyReportPage = () => {
     setError(null);
     try {
       // Dispatched qty must be known, otherwise every order would wrongly show as fully pending
-      const [lists, totals, partyMap] = await Promise.all([
+      const [lists, totals, projectDispatchMap, partyMap] = await Promise.all([
         loadLists(),
         dispatchApi.getDispatchTotals(),
+        dispatchApi.getProjectOrderDispatchesMap().catch((err) => {
+          console.warn('Could not load project dispatch breakdown:', err);
+          return new Map();
+        }),
         projectOrdersApi.getPartyDetailsMap().catch((err) => {
           console.warn('Could not load project party details:', err);
           return new Map();
@@ -115,28 +194,35 @@ export const PendencyReportPage = () => {
         date: o.date,
         firm: o.brand_name || 'Sarthak TMT',
         party: retailParty(o),
+        productDesc: o.product_description || '',
         rate: rateLabel([o.order_value]),
         orderQty: Number(o.order_qty) || 0,
         dispatchQty: o.dispatched_qty,
         pendingQty: o.pending_qty,
+        sections: [],
       }));
-      const project = withDispatchStatus(lists.project, totals, 'project').map((o) => ({
-        key: `P-${o.db_id}`,
-        type: 'project',
-        orderId: o.order_id,
-        date: o.date,
-        firm: o.firm_name || o.brand_name || '—',
-        brandId: o.brandId,
-        // JSW / ESSAR orders show their firm name in the party column
-        party:
-          o.brandId === 'jsw' || o.brandId === 'essar'
-            ? o.firm_name || o.brand_name || '—'
-            : projectParty(o, partyMap),
-        rate: rateLabel(projectRates(o)),
-        orderQty: Number(o.total_qty) || 0,
-        dispatchQty: o.dispatched_qty,
-        pendingQty: o.pending_qty,
-      }));
+      const project = withDispatchStatus(lists.project, totals, 'project').map((o) => {
+        const orderDispatches = projectDispatchMap.get(Number(o.db_id)) || [];
+        const sections = buildProjectSections(o, orderDispatches);
+        return {
+          key: `P-${o.db_id}`,
+          type: 'project',
+          orderId: o.order_id,
+          date: o.date,
+          firm: o.firm_name || o.brand_name || '—',
+          brandId: o.brandId,
+          // JSW / ESSAR orders show their firm name in the party column
+          party:
+            o.brandId === 'jsw' || o.brandId === 'essar'
+              ? o.firm_name || o.brand_name || '—'
+              : projectParty(o, partyMap),
+          rate: rateLabel(projectRates(o, sections)),
+          orderQty: Number(o.total_qty) || 0,
+          dispatchQty: o.dispatched_qty,
+          pendingQty: o.pending_qty,
+          sections,
+        };
+      });
 
       // Fully dispatched orders are left out
       const pending = [...retail, ...project]
@@ -162,11 +248,19 @@ export const PendencyReportPage = () => {
     return rows.filter((r) => {
       if (typeFilter !== 'all' && r.type !== typeFilter) return false;
       if (!q) return true;
+      const sectionMatch = (r.sections || []).some(
+        (s) =>
+          String(s.section || '').toLowerCase().includes(q) ||
+          String(s.grade || '').toLowerCase().includes(q) ||
+          String(s.lotNo || '').toLowerCase().includes(q) ||
+          String(s.consigneeName || '').toLowerCase().includes(q)
+      );
       return (
         String(r.orderId || '').toLowerCase().includes(q) ||
         String(r.party || '').toLowerCase().includes(q) ||
         String(r.firm || '').toLowerCase().includes(q) ||
-        fmtDate(r.date).includes(q)
+        fmtDate(r.date).includes(q) ||
+        sectionMatch
       );
     });
   }, [rows, searchTerm, typeFilter]);
@@ -206,19 +300,79 @@ export const PendencyReportPage = () => {
 
   const exportCsv = () => {
     const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const header = ['Order ID', 'Order Date', 'Type', 'Party / Firm / Distributor', 'Rate / MT', 'Order Qty (MT)', 'Dispatch Qty (MT)', 'Pending Qty (MT)'];
     const typeLabel = (r) =>
       r.type === 'project' && (r.brandId === 'jsw' || r.brandId === 'essar') ? r.firm : r.type === 'project' ? 'Project' : 'Retail';
-    const lines = filteredRows.map((r) =>
-      [r.orderId, fmtDate(r.date), typeLabel(r), r.party, r.rate.replace(/₹/g, 'Rs '), fmtQty(r.orderQty), fmtQty(r.dispatchQty), fmtQty(r.pendingQty)]
-        .map(esc)
-        .join(',')
-    );
-    const csv = '﻿' + [header.map(esc).join(','), ...lines].join('\r\n');
+
+    let header;
+    let lines;
+    if (viewMode === 'section') {
+      header = [
+        'Order ID',
+        'Order Date',
+        'Type',
+        'Party / Firm / Distributor',
+        'Consignee',
+        'Lot No',
+        'Section / Size',
+        'Grade',
+        'Rate / MT',
+        'Order Qty (MT)',
+        'Dispatch Qty (MT)',
+        'Pending Qty (MT)',
+      ];
+      lines = filteredRows.flatMap((r) => {
+        if (r.sections && r.sections.length > 0) {
+          return r.sections.map((s) =>
+            [
+              r.orderId,
+              fmtDate(r.date),
+              typeLabel(r),
+              r.party,
+              s.consigneeName || '—',
+              s.lotNo || '—',
+              s.section,
+              s.grade || '—',
+              s.rate > 0 ? fmtRate(s.rate).replace(/₹/g, 'Rs ') : r.rate.replace(/₹/g, 'Rs '),
+              fmtQty(s.orderQty),
+              s.dispatchQty !== null ? fmtQty(s.dispatchQty) : '—',
+              s.pendingQty !== null ? fmtQty(s.pendingQty) : '—',
+            ]
+              .map(esc)
+              .join(',')
+          );
+        }
+        return [
+          [
+            r.orderId,
+            fmtDate(r.date),
+            typeLabel(r),
+            r.party,
+            '—',
+            '—',
+            r.productDesc || '—',
+            '—',
+            r.rate.replace(/₹/g, 'Rs '),
+            fmtQty(r.orderQty),
+            fmtQty(r.dispatchQty),
+            fmtQty(r.pendingQty),
+          ]
+            .map(esc)
+            .join(','),
+        ];
+      });
+    } else {
+      header = ['Order ID', 'Order Date', 'Type', 'Party / Firm / Distributor', 'Rate / MT', 'Order Qty (MT)', 'Dispatch Qty (MT)', 'Pending Qty (MT)'];
+      lines = filteredRows.map((r) =>
+        [r.orderId, fmtDate(r.date), typeLabel(r), r.party, r.rate.replace(/₹/g, 'Rs '), fmtQty(r.orderQty), fmtQty(r.dispatchQty), fmtQty(r.pendingQty)]
+          .map(esc)
+          .join(',')
+      );
+    }
+    const csv = '\uFEFF' + [header.map(esc).join(','), ...lines].join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `pendency-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `pendency-report-${viewMode}-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -303,34 +457,56 @@ export const PendencyReportPage = () => {
 
       {/* Filters & Search */}
       <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white p-3 shadow-xs">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
-          {showTypeFilter &&
-            [
-              { id: 'all', label: 'All Orders' },
-              { id: 'retail', label: 'Retail' },
-              { id: 'project', label: 'Project' },
-            ].map((t) => (
-              <button
-                key={t.id}
-                onClick={() => setTypeFilter(t.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer shrink-0 ${typeFilter === t.id ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                  }`}
-              >
-                {t.label}
-                <span
-                  className={`ml-1.5 inline-flex min-w-[1.25rem] justify-center px-1.5 py-0.5 rounded-full text-[10px] font-bold ${typeFilter === t.id ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
+            {showTypeFilter &&
+              [
+                { id: 'all', label: 'All Orders' },
+                { id: 'retail', label: 'Retail' },
+                { id: 'project', label: 'Project' },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => setTypeFilter(t.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer shrink-0 ${typeFilter === t.id ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                     }`}
                 >
-                  {typeCounts[t.id]}
-                </span>
+                  {t.label}
+                  <span
+                    className={`ml-1.5 inline-flex min-w-[1.25rem] justify-center px-1.5 py-0.5 rounded-full text-[10px] font-bold ${typeFilter === t.id ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+                      }`}
+                  >
+                    {typeCounts[t.id]}
+                  </span>
+                </button>
+              ))}
+          </div>
+
+          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+            {[
+              { id: 'section', label: 'Section-wise' },
+              { id: 'order', label: 'Order-wise' },
+            ].map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setViewMode(m.id)}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer ${
+                  viewMode === m.id
+                    ? 'bg-[#a81b1e] text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {m.label}
               </button>
             ))}
+          </div>
         </div>
         <div className="relative w-full md:w-72">
           <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
           <input
             type="text"
-            placeholder="Search order ID, party, date..."
+            placeholder="Search order ID, party, section, lot..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 py-2 sm:py-1.5 text-xs text-slate-900 focus:border-[#a81b1e] focus:bg-white focus:outline-none"
@@ -384,6 +560,49 @@ export const PendencyReportPage = () => {
                     <span className="font-mono font-black text-amber-700">{fmtQty(r.pendingQty)}</span>
                   </div>
                 </div>
+                {viewMode === 'section' && r.sections && r.sections.length > 0 && (
+                  <div className="rounded-lg border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+                    <div className="px-2.5 py-1.5 bg-slate-50 text-[10px] font-bold uppercase text-slate-500 flex items-center gap-1.5">
+                      <Layers className="w-3 h-3 text-[#a81b1e]" />
+                      Section Breakdown ({r.sections.length})
+                    </div>
+                    {r.sections.map((s) => (
+                      <div key={s.key} className="p-2.5 text-[11px] space-y-1 bg-white">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-slate-900">
+                            {s.section}
+                            {s.grade ? <span className="font-normal text-slate-500"> · {s.grade}</span> : ''}
+                          </span>
+                          <span className="font-mono font-bold text-slate-800">
+                            {s.rate > 0 ? `${fmtRate(s.rate)}/MT` : '—'}
+                          </span>
+                        </div>
+                        {(s.lotNo || s.consigneeName) && (
+                          <p className="text-[10px] text-slate-500 truncate">
+                            {[s.lotNo, s.consigneeName].filter(Boolean).join(' · ')}
+                          </p>
+                        )}
+                        <div className="grid grid-cols-3 gap-1.5 pt-1 text-[10px]">
+                          <span>
+                            Ord: <strong className="font-mono text-slate-900">{fmtQty(s.orderQty)}</strong>
+                          </span>
+                          <span className="text-center">
+                            Disp:{' '}
+                            <strong className="font-mono text-[#a81b1e]">
+                              {s.dispatchQty !== null ? fmtQty(s.dispatchQty) : '—'}
+                            </strong>
+                          </span>
+                          <span className="text-right">
+                            Pend:{' '}
+                            <strong className="font-mono text-amber-700">
+                              {s.pendingQty !== null ? fmtQty(s.pendingQty) : '—'}
+                            </strong>
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
             <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
@@ -414,26 +633,74 @@ export const PendencyReportPage = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium">
-                  {pagedRows.map((r) => (
-                    <tr key={r.key} className="hover:bg-slate-50/80">
-                      <td className="py-3 px-3.5">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-slate-900">{r.orderId}</span>
-                          <TypeBadge row={r} />
-                        </div>
-                      </td>
-                      <td className="py-3 px-3.5 font-mono text-slate-600 whitespace-nowrap">{fmtDate(r.date)}</td>
-                      <td className="py-3 px-3.5 font-bold text-slate-800">
-                        <span className="block max-w-xs truncate" title={r.party}>
-                          {r.party}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap">{r.rate}</td>
-                      <td className="py-3 px-3.5 text-right font-mono text-slate-900">{fmtQty(r.orderQty)}</td>
-                      <td className="py-3 px-3.5 text-right font-mono text-[#a81b1e]">{fmtQty(r.dispatchQty)}</td>
-                      <td className="py-3 px-3.5 text-right font-mono font-black text-amber-700">{fmtQty(r.pendingQty)}</td>
-                    </tr>
-                  ))}
+                  {pagedRows.map((r) => {
+                    const showSecs = viewMode === 'section' && r.sections && r.sections.length > 0;
+                    return (
+                      <Fragment key={r.key}>
+                        <tr className={showSecs ? 'bg-slate-50/40 hover:bg-slate-50/80' : 'hover:bg-slate-50/80'}>
+                          <td className="py-3 px-3.5">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono font-bold text-slate-900">{r.orderId}</span>
+                              <TypeBadge row={r} />
+                            </div>
+                          </td>
+                          <td className="py-3 px-3.5 font-mono text-slate-600 whitespace-nowrap">{fmtDate(r.date)}</td>
+                          <td className="py-3 px-3.5 font-bold text-slate-800">
+                            <span className="block max-w-xs truncate" title={r.party}>
+                              {r.party}
+                            </span>
+                          </td>
+                          <td className="py-3 px-3.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap">{r.rate}</td>
+                          <td className="py-3 px-3.5 text-right font-mono text-slate-900">{fmtQty(r.orderQty)}</td>
+                          <td className="py-3 px-3.5 text-right font-mono text-[#a81b1e]">{fmtQty(r.dispatchQty)}</td>
+                          <td className="py-3 px-3.5 text-right font-mono font-black text-amber-700">{fmtQty(r.pendingQty)}</td>
+                        </tr>
+                        {showSecs &&
+                          r.sections.map((s) => {
+                            const secClosed = s.pendingQty !== null && s.pendingQty <= QTY_EPSILON;
+                            return (
+                              <tr key={`${r.key}-${s.key}`} className="bg-white hover:bg-slate-50/60 text-[11px]">
+                                <td colSpan={3} className="py-2 pl-8 pr-3.5 text-slate-700">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <Layers className="w-3 h-3 text-[#a81b1e] shrink-0" />
+                                    <span className="font-bold text-slate-900">{s.section}</span>
+                                    {s.grade && <span className="text-slate-500">· {s.grade}</span>}
+                                    {s.lotNo && (
+                                      <span className="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[10px] text-slate-700">
+                                        {s.lotNo}
+                                      </span>
+                                    )}
+                                    {s.consigneeName && (
+                                      <span className="text-[10px] text-slate-400 truncate max-w-[180px]">
+                                        · {s.consigneeName}
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="py-2 px-3.5 text-right font-mono text-slate-800 whitespace-nowrap">
+                                  {s.rate > 0 ? fmtRate(s.rate) : '—'}
+                                </td>
+                                <td className="py-2 px-3.5 text-right font-mono text-slate-700">{fmtQty(s.orderQty)}</td>
+                                <td className="py-2 px-3.5 text-right font-mono text-[#a81b1e]">
+                                  {s.dispatchQty !== null ? fmtQty(s.dispatchQty) : '—'}
+                                </td>
+                                <td className="py-2 px-3.5 text-right font-mono font-bold">
+                                  {s.pendingQty === null ? (
+                                    <span className="text-slate-400">—</span>
+                                  ) : secClosed ? (
+                                    <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                                      Dispatched
+                                    </span>
+                                  ) : (
+                                    <span className="text-amber-700">{fmtQty(s.pendingQty)}</span>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                      </Fragment>
+                    );
+                  })}
                 </tbody>
                 <tfoot className="bg-slate-50 border-t border-slate-200 font-bold">
                   <tr>

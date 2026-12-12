@@ -58,12 +58,33 @@ const toDeliveryPlan = (deliveryDetails) => {
       const c = details[ck];
       const lots = orderedKeys(c.lots).map((lk, li) => {
         const l = c.lots[lk];
+        const rawSections = Array.isArray(l.sections) ? l.sections : [];
+        const sections = rawSections
+          .map((sec, si) => ({
+            key: String(sec.key ?? si),
+            section: sec.section || l.section || c.section || '',
+            grade: sec.grade || l.grade || c.grade || '',
+            bundle_mode: sec.bundle_mode || '',
+            qty: roundQty(parseFloat(sec.qty) || 0),
+            price: parseFloat(sec.price) || 0,
+            gst_percent:
+              sec.gst_percent !== null && sec.gst_percent !== undefined && sec.gst_percent !== ''
+                ? parseFloat(sec.gst_percent)
+                : null,
+            gst_amount: parseFloat(sec.gst_amount) || 0,
+            total_price: parseFloat(sec.total_price) || 0,
+          }))
+          .filter((s) => s.qty > 0);
+        const lotQty = roundQty(parseFloat(l.qty) || 0);
+        const sectionsSum = roundQty(sections.reduce((acc, s) => acc + s.qty, 0));
         return {
           key: String(lk),
           lot_no: l.lot_no || `Lot ${li + 1}`,
           grade: l.grade || c.grade || '',
           section: l.section || c.section || '',
-          qty: roundQty(parseFloat(l.qty) || 0),
+          qty: lotQty > 0 ? lotQty : sectionsSum,
+          price: parseFloat(l.price) || 0,
+          sections,
         };
       });
       return {
@@ -78,6 +99,8 @@ const toDeliveryPlan = (deliveryDetails) => {
 };
 
 export const lotDispatchKey = (consigneeKey, lotKey) => `${consigneeKey}|${lotKey}`;
+export const sectionDispatchKey = (consigneeKey, lotKey, sectionKey) =>
+  `${consigneeKey}|${lotKey}|${sectionKey}`;
 
 /** Dispatched MT per lot (Map "<consigneeKey>|<lotKey>" -> MT) from dispatch rows' project_order_details */
 export function lotDispatchTotals(rows) {
@@ -88,6 +111,23 @@ export function lotDispatchTotals(rows) {
       for (const l of Array.isArray(c?.lots) ? c.lots : []) {
         const key = lotDispatchKey(c.key, l.key);
         totals.set(key, roundQty((totals.get(key) || 0) + (Number(l.dispatch_qty) || 0)));
+      }
+    }
+  }
+  return totals;
+}
+
+/** Dispatched MT per lot section (Map "<consigneeKey>|<lotKey>|<sectionKey>" -> MT) */
+export function sectionDispatchTotals(rows) {
+  const totals = new Map();
+  for (const r of rows || []) {
+    const details = parseJson(r.project_order_details);
+    for (const c of Array.isArray(details?.consignees) ? details.consignees : []) {
+      for (const l of Array.isArray(c?.lots) ? c.lots : []) {
+        for (const s of Array.isArray(l?.sections) ? l.sections : []) {
+          const key = sectionDispatchKey(c.key, l.key, s.key);
+          totals.set(key, roundQty((totals.get(key) || 0) + (Number(s.dispatch_qty) || 0)));
+        }
       }
     }
   }
@@ -148,6 +188,28 @@ export const dispatchApi = {
     return { retail, project };
   },
 
+  /**
+   * Project order dispatches grouped by project_orders.id, used by PendencyReportPage
+   * to compute lot-wise and section-wise dispatched / pending quantities.
+   */
+  async getProjectOrderDispatchesMap() {
+    const rows = await fetchAllRows(() =>
+      supabase
+        .from('dispatch')
+        .select('project_order, dispatch_qty, project_order_details', { count: 'exact' })
+        .not('project_order', 'is', null)
+        .order('id')
+    );
+    const byOrder = new Map();
+    for (const r of rows || []) {
+      const id = Number(r.project_order);
+      if (!id) continue;
+      if (!byOrder.has(id)) byOrder.set(id, []);
+      byOrder.get(id).push(r);
+    }
+    return byOrder;
+  },
+
   /** Order quantity straight from the database (never trust the value shown on screen) */
   async getOrderQty(type, orderDbId) {
     if (type === 'retail') {
@@ -189,19 +251,30 @@ export const dispatchApi = {
     const plan = projectInfo?.plan || [];
     const useLots = plan.length > 0;
     const lotQty = new Map();
+    const sectionQtyMap = new Map();
     if (useLots) {
       for (const l of Array.isArray(lots) ? lots : []) {
         const q = roundQty(l?.qty);
         if (!Number.isFinite(Number(l?.qty)) || q < 0) throw new Error('Lot dispatch quantities must be 0 or more.');
         if (q > 0) {
-          const key = lotDispatchKey(l.consigneeKey, l.lotKey);
-          lotQty.set(key, roundQty((lotQty.get(key) || 0) + q));
+          const lKey = lotDispatchKey(l.consigneeKey, l.lotKey);
+          lotQty.set(lKey, roundQty((lotQty.get(lKey) || 0) + q));
+          if (l.sectionKey !== undefined && l.sectionKey !== null && String(l.sectionKey) !== '') {
+            const sKey = sectionDispatchKey(l.consigneeKey, l.lotKey, l.sectionKey);
+            sectionQtyMap.set(sKey, roundQty((sectionQtyMap.get(sKey) || 0) + q));
+          }
         }
       }
       if (lotQty.size === 0) throw new Error('Enter the dispatch quantity for at least one lot.');
       const known = new Set(plan.flatMap((c) => c.lots.map((l) => lotDispatchKey(c.key, l.key))));
       if ([...lotQty.keys()].some((k) => !known.has(k))) {
         throw new Error('The consignees / lots of this order have changed. Please reopen the dispatch form.');
+      }
+      const knownSections = new Set(
+        plan.flatMap((c) => c.lots.flatMap((l) => (l.sections || []).map((s) => sectionDispatchKey(c.key, l.key, s.key))))
+      );
+      if ([...sectionQtyMap.keys()].some((k) => !knownSections.has(k))) {
+        throw new Error('The sections of this order have changed. Please reopen the dispatch form.');
       }
     }
 
@@ -231,10 +304,11 @@ export const dispatchApi = {
       throw new Error(`Dispatch quantity (${qty} MT) is more than the pending quantity (${remaining} MT).`);
     }
 
-    // Which consignee's lots are dispatched (each lot not more than its own pending qty)
+    // Which consignee's lots (and sections) are dispatched (each lot/section not more than its own pending qty)
     let projectOrderDetails = null;
     if (useLots) {
       const prevLots = lotDispatchTotals(previous);
+      const prevSections = sectionDispatchTotals(previous);
       const consignees = [];
       for (const c of plan) {
         const cLots = [];
@@ -242,19 +316,70 @@ export const dispatchApi = {
           const key = lotDispatchKey(c.key, l.key);
           const q = lotQty.get(key) || 0;
           if (q <= 0) continue;
+          const who2 = c.consignee_name || c.shipping_address || `Consignee ${c.key}`;
           const lotPending = Math.max(0, roundQty(l.qty - (prevLots.get(key) || 0)));
           if (q - lotPending > QTY_EPSILON) {
-            const who2 = c.consignee_name || c.shipping_address || `Consignee ${c.key}`;
             throw new Error(`${who2} - ${l.lot_no}: dispatch quantity (${q} MT) is more than its pending quantity (${lotPending} MT).`);
           }
+
+          const lotSections = Array.isArray(l.sections) ? l.sections : [];
+          const hasSectionInputs = lotSections.some((s) => (sectionQtyMap.get(sectionDispatchKey(c.key, l.key, s.key)) || 0) > 0);
+          const cSections = [];
+          if (hasSectionInputs) {
+            for (const s of lotSections) {
+              const sKey = sectionDispatchKey(c.key, l.key, s.key);
+              const sq = sectionQtyMap.get(sKey) || 0;
+              if (sq <= 0) continue;
+              const secPending = Math.max(0, roundQty(s.qty - (prevSections.get(sKey) || 0)));
+              if (sq - secPending > QTY_EPSILON) {
+                throw new Error(
+                  `${who2} - ${l.lot_no} (${s.section || 'Section'}): dispatch quantity (${sq} MT) is more than its pending quantity (${secPending} MT).`
+                );
+              }
+              cSections.push({
+                key: s.key,
+                section: s.section || null,
+                grade: s.grade || null,
+                bundle_mode: s.bundle_mode || null,
+                section_qty: s.qty,
+                price: s.price || 0,
+                gst_percent: s.gst_percent ?? null,
+                dispatch_qty: sq,
+                dispatch_amount: Math.round((s.price || 0) * sq * 100) / 100,
+                pending_qty: Math.max(0, roundQty(secPending - sq)),
+              });
+            }
+          } else if (lotSections.length === 1) {
+            const s = lotSections[0];
+            const sKey = sectionDispatchKey(c.key, l.key, s.key);
+            const secPending = Math.max(0, roundQty(s.qty - (prevSections.get(sKey) || 0)));
+            cSections.push({
+              key: s.key,
+              section: s.section || null,
+              grade: s.grade || null,
+              bundle_mode: s.bundle_mode || null,
+              section_qty: s.qty,
+              price: s.price || l.price || 0,
+              gst_percent: s.gst_percent ?? null,
+              dispatch_qty: q,
+              dispatch_amount: Math.round((s.price || l.price || 0) * q * 100) / 100,
+              pending_qty: Math.max(0, roundQty(Math.min(secPending, lotPending) - q)),
+            });
+          }
+
           cLots.push({
             key: l.key,
             lot_no: l.lot_no,
             grade: l.grade || null,
-            section: l.section || null,
+            section:
+              cSections.length > 0
+                ? [...new Set(cSections.map((s) => s.section).filter(Boolean))].join(', ') || l.section || null
+                : l.section || null,
             lot_qty: l.qty,
+            price: l.price || 0,
             dispatch_qty: q,
             pending_qty: Math.max(0, roundQty(lotPending - q)),
+            ...(cSections.length > 0 ? { sections: cSections } : {}),
           });
         }
         if (cLots.length) {
@@ -294,8 +419,15 @@ export const dispatchApi = {
       let lotOver = false;
       if (useLots) {
         const afterLots = lotDispatchTotals(after);
+        const afterSections = sectionDispatchTotals(after);
         lotOver = plan.some((c) =>
-          c.lots.some((l) => (afterLots.get(lotDispatchKey(c.key, l.key)) || 0) - l.qty > QTY_EPSILON)
+          c.lots.some(
+            (l) =>
+              (afterLots.get(lotDispatchKey(c.key, l.key)) || 0) - l.qty > QTY_EPSILON ||
+              (l.sections || []).some(
+                (s) => (afterSections.get(sectionDispatchKey(c.key, l.key, s.key)) || 0) - s.qty > QTY_EPSILON
+              )
+          )
         );
       }
       if (total - orderQty > QTY_EPSILON || lotOver) {

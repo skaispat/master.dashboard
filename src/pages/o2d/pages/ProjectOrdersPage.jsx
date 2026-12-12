@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { projectOrdersApi } from '../api/projectOrdersApi';
+import { dispatchApi, withDispatchStatus } from '../api/dispatchApi';
 import { useAuth } from '../context/AuthContext';
 import { useApp } from '../context/AppContext';
 import { CreateProjectOrderModal } from '../components/projectOrders/CreateProjectOrderModal';
 import { ProjectOrderDetailModal } from '../components/projectOrders/ProjectOrderDetailModal';
+import { DispatchModal } from '../components/dispatch/DispatchModal';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { Pagination } from '../components/common/Pagination';
 import {
@@ -18,11 +20,52 @@ import {
   Package,
   AlertTriangle,
   RefreshCw,
+  Truck,
 } from 'lucide-react';
+
+const fmtRate = (n) => (Number(n) > 0 ? `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : '—');
+
+// Extracts section/size lines with their ordered qty and rate/MT for display
+const extractOrderSections = (order) => {
+  const deliveries = Array.isArray(order?.deliveries) ? order.deliveries : [];
+  const fromLots = deliveries.flatMap((d) =>
+    (Array.isArray(d.lotsList) ? d.lotsList : []).flatMap((l) => {
+      const secs = Array.isArray(l.sections) ? l.sections : [];
+      if (secs.length > 0) {
+        return secs.map((s) => ({
+          lotNo: l.lot_no || '',
+          section: s.section || l.section || d.section || 'Standard',
+          grade: s.grade || l.grade || d.grade || '',
+          qty: Number(s.qty) || 0,
+          rate: Number(s.price) || Number(l.price) || 0,
+        }));
+      }
+      return [
+        {
+          lotNo: l.lot_no || '',
+          section: l.section || d.section || 'Standard',
+          grade: l.grade || d.grade || '',
+          qty: Number(l.qty) || 0,
+          rate: Number(l.price) || 0,
+        },
+      ];
+    })
+  );
+  if (fromLots.length > 0) return fromLots;
+
+  return (Array.isArray(order?.items) ? order.items : []).map((it) => ({
+    lotNo: it.lotNo || '',
+    section: it.section || it.size || it.productName || 'Standard',
+    grade: it.grade || '',
+    qty: Number(it.qty) || 0,
+    rate: Number(it.rate) || 0,
+  }));
+};
 
 export const ProjectOrdersPage = () => {
   const { user, firmAccess, canEdit } = useAuth();
   const canCreateOrders = canEdit('orders');
+  const canDispatch = canEdit('dispatch');
   const { refreshKey } = useApp();
 
   const [orders, setOrders] = useState([]);
@@ -38,13 +81,20 @@ export const ProjectOrdersPage = () => {
   // Modals
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const [dispatchModalOrder, setDispatchModalOrder] = useState(null);
 
   const loadOrders = async () => {
     setLoading(true);
     setError(null);
     try {
-      const data = await projectOrdersApi.getProjectOrders(firmAccess?.firmId);
-      setOrders(data || []);
+      const [data, totals] = await Promise.all([
+        projectOrdersApi.getProjectOrders(firmAccess?.firmId),
+        dispatchApi.getDispatchTotals().catch((err) => {
+          console.warn('Could not load dispatch totals:', err);
+          return { retail: new Map(), project: new Map() };
+        }),
+      ]);
+      setOrders(withDispatchStatus(data || [], totals, 'project'));
     } catch (err) {
       console.error('Error loading project orders:', err);
       setError(err?.message || 'Failed to load project orders. Please check network connection.');
@@ -76,10 +126,10 @@ export const ProjectOrdersPage = () => {
   // Filtering
   const filteredOrders = useMemo(() => {
     return orders.filter((o) => {
-      // Status filter
+      // Status filter (Pending = not fully dispatched, incl. partially dispatched)
       if (statusFilter !== 'all') {
         const orderStatus = (o.status || 'pending').toLowerCase();
-        if (statusFilter === 'pending' && orderStatus !== 'pending') return false;
+        if (statusFilter === 'pending' && orderStatus === 'delivered') return false;
         if (statusFilter === 'delivered' && orderStatus !== 'delivered') return false;
       }
 
@@ -337,10 +387,7 @@ export const ProjectOrdersPage = () => {
           <div className="block md:hidden space-y-3">
             {paginatedOrders.map((o) => {
               const items = o.items || [];
-              const previewItems = items
-                .slice(0, 2)
-                .map((it) => `${it.productName} (${it.size})`)
-                .join(', ');
+              const sectionRows = extractOrderSections(o);
               const orderSubtype = o.product_details?.subtype || o.product_details?.brand || (isEssarFirm ? 'ESSAR Steel' : isJSWFirm ? 'JSW One' : null);
 
               return (
@@ -404,6 +451,11 @@ export const ProjectOrdersPage = () => {
                       <span className="font-mono font-bold text-slate-900 text-sm">
                         {o.total_qty.toFixed(2)} MT
                       </span>
+                      {o.dispatched_qty > 0 && (
+                        <span className="block text-[10px] font-semibold text-amber-700 font-mono">
+                          Pending {(o.pending_qty || 0).toFixed(2)} MT
+                        </span>
+                      )}
                     </div>
                     <div className="text-right">
                       <span className="text-[10px] uppercase font-bold text-slate-500 block">Order Value</span>
@@ -413,19 +465,57 @@ export const ProjectOrdersPage = () => {
                     </div>
                   </div>
 
-                  {/* Line Items & View button */}
+                  {/* Section-wise Qty & Price Breakdown */}
+                  {sectionRows.length > 0 && (
+                    <div className="rounded-lg border border-slate-100 bg-slate-50/60 p-2 space-y-1">
+                      <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                        Sections ({sectionRows.length})
+                      </span>
+                      <div className="space-y-1">
+                        {sectionRows.slice(0, 3).map((sr, si) => (
+                          <div key={si} className="flex items-center justify-between gap-2 text-[11px]">
+                            <span className="font-bold text-slate-800 truncate">
+                              {sr.section}
+                              {sr.grade ? <span className="font-normal text-slate-500"> · {sr.grade}</span> : ''}
+                            </span>
+                            <span className="font-mono text-slate-700 whitespace-nowrap">
+                              {sr.qty.toFixed(2)} MT · <strong className="text-slate-900">{fmtRate(sr.rate)}/MT</strong>
+                            </span>
+                          </div>
+                        ))}
+                        {sectionRows.length > 3 && (
+                          <p className="text-[10px] text-slate-400 font-medium">
+                            +{sectionRows.length - 3} more sections
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Line Items & View / Dispatch buttons */}
                   <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
-                    <p className="text-[11px] text-slate-500 truncate max-w-[180px]">
-                      {previewItems || `${items.length} items`}
+                    <p className="text-[11px] text-slate-500 truncate max-w-[140px]">
+                      {sectionRows.length || items.length} {(sectionRows.length || items.length) === 1 ? 'section' : 'sections'}
                     </p>
 
-                    <button
-                      onClick={() => setSelectedOrder(o)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs transition cursor-pointer shrink-0"
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                      View
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        onClick={() => setSelectedOrder(o)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs transition cursor-pointer"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        View
+                      </button>
+                      {canDispatch && o.status !== 'delivered' && (
+                        <button
+                          onClick={() => setDispatchModalOrder({ ...o, dispatchType: 'project' })}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#a81b1e] hover:bg-[#8e1518] text-white font-bold text-xs transition cursor-pointer"
+                        >
+                          <Truck className="w-3.5 h-3.5" />
+                          Dispatch
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               );
@@ -451,11 +541,7 @@ export const ProjectOrdersPage = () => {
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium">
                   {paginatedOrders.map((o) => {
-                    const items = o.items || [];
-                    const previewItems = items
-                      .slice(0, 2)
-                      .map((it) => `${it.productName} (${it.size})`)
-                      .join(', ');
+                    const sectionRows = extractOrderSections(o);
                     const orderSubtype = o.product_details?.subtype || o.product_details?.brand || (isEssarFirm ? 'ESSAR Steel' : isJSWFirm ? 'JSW One' : null);
 
                     return (
@@ -503,21 +589,37 @@ export const ProjectOrdersPage = () => {
                         </td>
 
                         <td className="py-3 px-3.5">
-                          <div className="space-y-0.5">
-                            <p className="text-slate-800 text-[11px] font-medium truncate max-w-xs">
-                              {previewItems || 'TMT Products'}
-                              {items.length > 2 && (
-                                <span className="text-[10px] text-slate-400 ml-1">+{items.length - 2} more</span>
+                          {sectionRows.length > 0 ? (
+                            <div className="space-y-1 min-w-[200px]">
+                              {sectionRows.slice(0, 3).map((sr, si) => (
+                                <div key={si} className="flex items-center justify-between gap-2 text-[11px]">
+                                  <span className="font-semibold text-slate-800 truncate max-w-[120px]" title={[sr.lotNo, sr.grade, sr.section].filter(Boolean).join(' · ')}>
+                                    {sr.section}
+                                    {sr.grade ? <span className="text-slate-400 font-normal"> ({sr.grade})</span> : ''}
+                                  </span>
+                                  <span className="font-mono text-slate-700 whitespace-nowrap">
+                                    {sr.qty.toFixed(2)} MT · <strong className="text-slate-900">{fmtRate(sr.rate)}</strong>
+                                  </span>
+                                </div>
+                              ))}
+                              {sectionRows.length > 3 && (
+                                <span className="text-[10px] text-slate-400 font-mono block">
+                                  +{sectionRows.length - 3} more sections
+                                </span>
                               )}
-                            </p>
-                            <span className="text-[10px] text-slate-400 font-mono">
-                              {items.length} {items.length === 1 ? 'line item' : 'line items'}
-                            </span>
-                          </div>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400 text-[11px]">TMT Products</span>
+                          )}
                         </td>
 
                         <td className="py-3 px-3.5 text-right font-mono font-bold text-slate-900">
                           {o.total_qty.toFixed(2)} MT
+                          {o.dispatched_qty > 0 && (
+                            <p className="text-[10px] font-semibold text-amber-700">
+                              Pending {(o.pending_qty || 0).toFixed(2)} MT
+                            </p>
+                          )}
                         </td>
 
                         <td className="py-3 px-3.5 text-right font-mono font-black text-slate-900">
@@ -529,13 +631,24 @@ export const ProjectOrdersPage = () => {
                         </td>
 
                         <td className="py-3 px-3.5 text-right">
-                          <button
-                            onClick={() => setSelectedOrder(o)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 transition cursor-pointer"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                            View
-                          </button>
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              onClick={() => setSelectedOrder(o)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 transition cursor-pointer"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              View
+                            </button>
+                            {canDispatch && o.status !== 'delivered' && (
+                              <button
+                                onClick={() => setDispatchModalOrder({ ...o, dispatchType: 'project' })}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold text-white bg-[#a81b1e] hover:bg-[#8e1518] transition cursor-pointer"
+                              >
+                                <Truck className="w-3 h-3" />
+                                Dispatch
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -583,6 +696,13 @@ export const ProjectOrdersPage = () => {
           order={selectedOrder}
         />
       )}
+
+      <DispatchModal
+        isOpen={Boolean(dispatchModalOrder) && canDispatch}
+        onClose={() => setDispatchModalOrder(null)}
+        selectedOrder={dispatchModalOrder}
+        onDispatched={loadOrders}
+      />
     </div>
   );
 };

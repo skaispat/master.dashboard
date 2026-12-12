@@ -11,11 +11,79 @@ import { Truck, Building2, AlertTriangle, RefreshCw, Search, User, CalendarDays,
 const fmtMT = (n) => `${(Number(n) || 0).toLocaleString('en-IN', { maximumFractionDigits: 3 })} MT`;
 const fmtINR = (n) => (Number(n) > 0 ? `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : '—');
 
-// Rate per MT: retail order rate; project orders use their item rates (a range when items differ),
+// Find the matching order lot/section rate from deliveries when an older dispatch lacks stored price
+const findOrderSectionRate = (deliveries, consigneeKey, lotKey, sectionKey, sectionName) => {
+  const d = (deliveries || []).find((x) => String(x.key) === String(consigneeKey));
+  const l = (d?.lotsList || []).find((x) => String(x.key) === String(lotKey));
+  if (!l) return 0;
+  const secs = Array.isArray(l.sections) ? l.sections : [];
+  if (secs.length > 0) {
+    const match =
+      secs.find((s, si) => String(s.key ?? si) === String(sectionKey)) ||
+      secs.find((s) => sectionName && s.section === sectionName);
+    if (match && Number(match.price) > 0) return Number(match.price);
+  }
+  return Number(l.price) || 0;
+};
+
+// Section-wise dispatched lines with ordered qty, dispatched qty, and price/MT for project dispatches
+const dispatchedSectionsOf = (r) => {
+  if (r.type !== 'project') return [];
+  const lines = [];
+  for (const c of r.dispatch_consignees || []) {
+    for (const l of c.lots || []) {
+      const secs = Array.isArray(l.sections) ? l.sections : [];
+      if (secs.length > 0) {
+        secs.forEach((s, si) => {
+          const rate =
+            Number(s.price) > 0
+              ? Number(s.price)
+              : findOrderSectionRate(r.deliveries, c.key, l.key, s.key ?? si, s.section);
+          lines.push({
+            lotNo: l.lot_no || '',
+            section: s.section || l.section || 'Standard',
+            grade: s.grade || l.grade || '',
+            orderedQty: Number(s.section_qty) || 0,
+            dispatchQty: Number(s.dispatch_qty) || 0,
+            rate,
+          });
+        });
+      } else {
+        const rate =
+          Number(l.price) > 0
+            ? Number(l.price)
+            : findOrderSectionRate(r.deliveries, c.key, l.key, null, l.section);
+        lines.push({
+          lotNo: l.lot_no || '',
+          section: l.section || 'Standard',
+          grade: l.grade || '',
+          orderedQty: Number(l.lot_qty) || 0,
+          dispatchQty: Number(l.dispatch_qty) || 0,
+          rate,
+        });
+      }
+    }
+  }
+  if (lines.length > 0) return lines;
+
+  // Fallback for project orders dispatched without lot breakdown
+  return (r.items || []).map((it) => ({
+    lotNo: '',
+    section: it.size || it.product || 'Standard',
+    grade: '',
+    orderedQty: Number(it.qty) || 0,
+    dispatchQty: null,
+    rate: Number(it.rate) || 0,
+  }));
+};
+
+// Rate per MT: retail order rate; project orders use section/item rates (a range when sections differ),
 // falling back to order value / order qty
 const rateLabel = (r) => {
   if (r.type === 'retail' && Number(r.rate) > 0) return fmtINR(r.rate);
-  const rates = [...new Set((r.items || []).map((it) => Number(it.rate) || 0).filter((x) => x > 0))].sort((a, b) => a - b);
+  const secRates = dispatchedSectionsOf(r).map((s) => Number(s.rate) || 0).filter((x) => x > 0);
+  const itemRates = (r.items || []).map((it) => Number(it.rate) || 0).filter((x) => x > 0);
+  const rates = [...new Set([...secRates, ...itemRates])].sort((a, b) => a - b);
   if (rates.length === 1) return fmtINR(rates[0]);
   if (rates.length > 1) return `${fmtINR(rates[0])} – ${fmtINR(rates[rates.length - 1])}`;
   const qty = Number(r.order_qty) || 0;
@@ -283,7 +351,9 @@ export const DispatchPage = () => {
         <div className="space-y-3">
           {/* Mobile cards */}
           <div className="block md:hidden space-y-3">
-            {paginatedRows.map((r) => (
+            {paginatedRows.map((r) => {
+              const secLines = dispatchedSectionsOf(r);
+              return (
               <div key={r.id} className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-2xs space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -311,7 +381,34 @@ export const DispatchPage = () => {
                       Rate: <strong className="text-slate-800">{rateLabel(r)}</strong> / MT
                     </span>
                   </div>
-                  {r.products && <p className="text-[11px] text-slate-500 truncate">{r.products}</p>}
+                  {r.type === 'project' && secLines.length > 0 ? (
+                    <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2 space-y-1 mt-1">
+                      <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                        Section Breakdown ({secLines.length})
+                      </span>
+                      {secLines.slice(0, 3).map((sl, si) => (
+                        <div key={si} className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="font-bold text-slate-800 truncate">
+                            {sl.section}
+                            {sl.lotNo ? <span className="font-normal text-slate-400"> ({sl.lotNo})</span> : ''}
+                          </span>
+                          <span className="font-mono text-slate-700 whitespace-nowrap">
+                            {sl.dispatchQty !== null ? (
+                              <strong className="text-[#a81b1e]">{fmtMT(sl.dispatchQty)}</strong>
+                            ) : (
+                              <span>{fmtMT(sl.orderedQty)}</span>
+                            )}
+                            {sl.rate > 0 ? ` · ${fmtINR(sl.rate)}/MT` : ''}
+                          </span>
+                        </div>
+                      ))}
+                      {secLines.length > 3 && (
+                        <p className="text-[10px] text-slate-400">+{secLines.length - 3} more sections</p>
+                      )}
+                    </div>
+                  ) : (
+                    r.products && <p className="text-[11px] text-slate-500 truncate">{r.products}</p>
+                  )}
                   {r.dispatch_consignees?.length > 0 && (
                     <p className="flex items-start gap-1 text-[11px] text-slate-600">
                       <MapPin className="w-3 h-3 shrink-0 mt-0.5 text-slate-400" />
@@ -343,7 +440,8 @@ export const DispatchPage = () => {
                   </button>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* Desktop table */}
@@ -395,9 +493,40 @@ export const DispatchPage = () => {
                       </td>
                       <td className="py-3 px-3.5 font-mono text-slate-700 whitespace-nowrap">{r.po_number || '—'}</td>
                       <td className="py-3 px-3.5 text-slate-600">
-                        <span className="block truncate max-w-[200px] text-[11px]" title={r.products}>
-                          {r.products || '—'}
-                        </span>
+                        {(() => {
+                          const secLines = dispatchedSectionsOf(r);
+                          if (r.type === 'project' && secLines.length > 0) {
+                            return (
+                              <div className="space-y-0.5 min-w-[190px]">
+                                {secLines.slice(0, 3).map((sl, si) => (
+                                  <div key={si} className="flex items-center justify-between gap-2 text-[11px]">
+                                    <span className="font-semibold text-slate-800 truncate max-w-[110px]" title={[sl.lotNo, sl.grade, sl.section].filter(Boolean).join(' · ')}>
+                                      {sl.section}
+                                    </span>
+                                    <span className="font-mono text-slate-700 whitespace-nowrap">
+                                      {sl.dispatchQty !== null ? (
+                                        <strong className="text-[#a81b1e]">{fmtMT(sl.dispatchQty)}</strong>
+                                      ) : (
+                                        <span>{fmtMT(sl.orderedQty)}</span>
+                                      )}
+                                      {sl.rate > 0 ? ` · ${fmtINR(sl.rate)}` : ''}
+                                    </span>
+                                  </div>
+                                ))}
+                                {secLines.length > 3 && (
+                                  <span className="text-[10px] text-slate-400 font-mono block">
+                                    +{secLines.length - 3} more
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          }
+                          return (
+                            <span className="block truncate max-w-[200px] text-[11px]" title={r.products}>
+                              {r.products || '—'}
+                            </span>
+                          );
+                        })()}
                       </td>
                       <td className="py-3 px-3.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap">{rateLabel(r)}</td>
                       <td className="py-3 px-3.5 text-right font-mono text-slate-700">{fmtMT(r.order_qty)}</td>
@@ -532,28 +661,85 @@ export const DispatchPage = () => {
                           <thead className="text-[10px] font-bold uppercase text-slate-500 border-b border-slate-100">
                             <tr>
                               <th className="py-2 px-3">Lot</th>
-                              <th className="py-2 px-3">Grade</th>
-                              <th className="py-2 px-3">Section</th>
-                              <th className="py-2 px-3 text-right whitespace-nowrap">Lot Qty</th>
+                              <th className="py-2 px-3">Section &amp; Grade</th>
+                              <th className="py-2 px-3 text-right whitespace-nowrap">Rate / MT</th>
+                              <th className="py-2 px-3 text-right whitespace-nowrap">Ordered Qty</th>
                               <th className="py-2 px-3 text-right whitespace-nowrap">Dispatched</th>
-                              <th className="py-2 px-3 text-right whitespace-nowrap">Lot Pending After</th>
+                              <th className="py-2 px-3 text-right whitespace-nowrap">Amount</th>
+                              <th className="py-2 px-3 text-right whitespace-nowrap">Pending After</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
-                            {(c.lots || []).map((l) => (
-                              <tr key={l.key}>
-                                <td className="py-2 px-3 font-bold text-slate-900 whitespace-nowrap">{l.lot_no || '—'}</td>
-                                <td className="py-2 px-3 text-slate-700">{l.grade || '—'}</td>
-                                <td className="py-2 px-3 text-slate-700">{l.section || '—'}</td>
-                                <td className="py-2 px-3 text-right font-mono whitespace-nowrap">{fmtMT(l.lot_qty)}</td>
-                                <td className="py-2 px-3 text-right font-mono font-black text-[#a81b1e] whitespace-nowrap">
-                                  {fmtMT(l.dispatch_qty)}
-                                </td>
-                                <td className="py-2 px-3 text-right font-mono font-bold text-amber-700 whitespace-nowrap">
-                                  {fmtMT(l.pending_qty)}
-                                </td>
-                              </tr>
-                            ))}
+                            {(c.lots || []).flatMap((l) => {
+                              const secs = Array.isArray(l.sections) ? l.sections : [];
+                              if (secs.length > 0) {
+                                return secs.map((s, si) => {
+                                  const rate =
+                                    Number(s.price) > 0
+                                      ? Number(s.price)
+                                      : findOrderSectionRate(detailRow.deliveries, c.key, l.key, s.key ?? si, s.section);
+                                  const amt =
+                                    Number(s.dispatch_amount) > 0
+                                      ? Number(s.dispatch_amount)
+                                      : rate * (Number(s.dispatch_qty) || 0);
+                                  return (
+                                    <tr key={`${l.key}-${s.key ?? si}`}>
+                                      <td className="py-2 px-3 font-bold text-slate-900 whitespace-nowrap">
+                                        {si === 0 ? l.lot_no || '—' : ''}
+                                      </td>
+                                      <td className="py-2 px-3 text-slate-800">
+                                        <span className="font-bold">{s.section || `Sec ${si + 1}`}</span>
+                                        {(s.grade || l.grade) && (
+                                          <span className="text-slate-500"> · {s.grade || l.grade}</span>
+                                        )}
+                                      </td>
+                                      <td className="py-2 px-3 text-right font-mono text-slate-700 whitespace-nowrap">
+                                        {fmtINR(rate)}
+                                      </td>
+                                      <td className="py-2 px-3 text-right font-mono whitespace-nowrap">
+                                        {fmtMT(s.section_qty || l.lot_qty)}
+                                      </td>
+                                      <td className="py-2 px-3 text-right font-mono font-black text-[#a81b1e] whitespace-nowrap">
+                                        {fmtMT(s.dispatch_qty)}
+                                      </td>
+                                      <td className="py-2 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                                        {fmtINR(amt)}
+                                      </td>
+                                      <td className="py-2 px-3 text-right font-mono font-bold text-amber-700 whitespace-nowrap">
+                                        {fmtMT(s.pending_qty)}
+                                      </td>
+                                    </tr>
+                                  );
+                                });
+                              }
+                              const rate =
+                                Number(l.price) > 0
+                                  ? Number(l.price)
+                                  : findOrderSectionRate(detailRow.deliveries, c.key, l.key, null, l.section);
+                              const amt = rate * (Number(l.dispatch_qty) || 0);
+                              return (
+                                <tr key={l.key}>
+                                  <td className="py-2 px-3 font-bold text-slate-900 whitespace-nowrap">{l.lot_no || '—'}</td>
+                                  <td className="py-2 px-3 text-slate-700">
+                                    <span className="font-semibold">{l.section || '—'}</span>
+                                    {l.grade && <span className="text-slate-500"> · {l.grade}</span>}
+                                  </td>
+                                  <td className="py-2 px-3 text-right font-mono text-slate-700 whitespace-nowrap">
+                                    {fmtINR(rate)}
+                                  </td>
+                                  <td className="py-2 px-3 text-right font-mono whitespace-nowrap">{fmtMT(l.lot_qty)}</td>
+                                  <td className="py-2 px-3 text-right font-mono font-black text-[#a81b1e] whitespace-nowrap">
+                                    {fmtMT(l.dispatch_qty)}
+                                  </td>
+                                  <td className="py-2 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                                    {fmtINR(amt)}
+                                  </td>
+                                  <td className="py-2 px-3 text-right font-mono font-bold text-amber-700 whitespace-nowrap">
+                                    {fmtMT(l.pending_qty)}
+                                  </td>
+                                </tr>
+                              );
+                            })}
                           </tbody>
                         </table>
                       </div>
@@ -595,19 +781,39 @@ export const DispatchPage = () => {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                          {(d.lotsList || []).map((l, li) => (
-                            <tr key={l.key || li}>
-                              <td className="py-2 px-3 font-bold text-slate-900 whitespace-nowrap">{l.lot_no || `Lot ${li + 1}`}</td>
-                              <td className="py-2 px-3 text-slate-700">{l.grade || d.grade || '—'}</td>
-                              <td className="py-2 px-3 text-slate-700">{l.section || d.section || '—'}</td>
-                              <td className="py-2 px-3 text-right font-mono whitespace-nowrap">{fmtMT(l.qty)}</td>
-                              <td className="py-2 px-3 text-right font-mono">{fmtINR(l.price)}</td>
-                              <td className="py-2 px-3 text-right font-mono font-bold">{fmtINR(l.total_price)}</td>
-                              <td className="py-2 px-3 font-mono text-slate-500 whitespace-nowrap">
-                                {l.start_date || l.end_date ? `${l.start_date || '—'} → ${l.end_date || '—'}` : '—'}
-                              </td>
-                            </tr>
-                          ))}
+                          {(d.lotsList || []).flatMap((l, li) => {
+                            const secs = Array.isArray(l.sections) ? l.sections : [];
+                            if (secs.length > 0) {
+                              return secs.map((s, si) => (
+                                <tr key={`${l.key || li}-${s.key ?? si}`}>
+                                  <td className="py-2 px-3 font-bold text-slate-900 whitespace-nowrap">
+                                    {si === 0 ? l.lot_no || `Lot ${li + 1}` : ''}
+                                  </td>
+                                  <td className="py-2 px-3 text-slate-700">{s.grade || l.grade || d.grade || '—'}</td>
+                                  <td className="py-2 px-3 font-bold text-slate-900">{s.section || '—'}</td>
+                                  <td className="py-2 px-3 text-right font-mono whitespace-nowrap">{fmtMT(s.qty)}</td>
+                                  <td className="py-2 px-3 text-right font-mono">{fmtINR(s.price)}</td>
+                                  <td className="py-2 px-3 text-right font-mono font-bold">{fmtINR(s.total_price || (Number(s.qty) || 0) * (Number(s.price) || 0))}</td>
+                                  <td className="py-2 px-3 font-mono text-slate-500 whitespace-nowrap">
+                                    {si === 0 && (l.start_date || l.end_date) ? `${l.start_date || '—'} → ${l.end_date || '—'}` : si === 0 ? '—' : ''}
+                                  </td>
+                                </tr>
+                              ));
+                            }
+                            return (
+                              <tr key={l.key || li}>
+                                <td className="py-2 px-3 font-bold text-slate-900 whitespace-nowrap">{l.lot_no || `Lot ${li + 1}`}</td>
+                                <td className="py-2 px-3 text-slate-700">{l.grade || d.grade || '—'}</td>
+                                <td className="py-2 px-3 text-slate-700">{l.section || d.section || '—'}</td>
+                                <td className="py-2 px-3 text-right font-mono whitespace-nowrap">{fmtMT(l.qty)}</td>
+                                <td className="py-2 px-3 text-right font-mono">{fmtINR(l.price)}</td>
+                                <td className="py-2 px-3 text-right font-mono font-bold">{fmtINR(l.total_price)}</td>
+                                <td className="py-2 px-3 font-mono text-slate-500 whitespace-nowrap">
+                                  {l.start_date || l.end_date ? `${l.start_date || '—'} → ${l.end_date || '—'}` : '—'}
+                                </td>
+                              </tr>
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>

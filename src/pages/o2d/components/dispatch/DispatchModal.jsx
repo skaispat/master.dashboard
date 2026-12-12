@@ -6,12 +6,15 @@ import {
   todayDispatchDate,
   lotDispatchKey,
   lotDispatchTotals,
+  sectionDispatchKey,
+  sectionDispatchTotals,
 } from '../../api/dispatchApi';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
-import { Truck, AlertTriangle, RefreshCw, History, MapPin, Package } from 'lucide-react';
+import { Truck, AlertTriangle, RefreshCw, History, MapPin, Package, Layers } from 'lucide-react';
 
 const fmt = (n) => `${roundDispatchQty(n).toFixed(3).replace(/\.?0+$/, '') || '0'} MT`;
+const fmtINR = (n) => (Number(n) > 0 ? `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : null);
 const EPS = 0.0005;
 
 const parseDetails = (value) => {
@@ -46,10 +49,15 @@ export const DispatchModal = ({ isOpen, onClose, selectedOrder, onDispatched }) 
   const [dispatchDate, setDispatchDate] = useState(todayDispatchDate());
   const [dispatchQty, setDispatchQty] = useState('');
   const [lotInputs, setLotInputs] = useState({}); // "<consigneeKey>|<lotKey>" -> qty string
+  const [sectionInputs, setSectionInputs] = useState({}); // "<consigneeKey>|<lotKey>|<sectionKey>" -> qty string
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
 
   const useLots = type === 'project' && plan.length > 0;
+  const hasMultiSections = useMemo(
+    () => plan.some((c) => c.lots.some((l) => Array.isArray(l.sections) && l.sections.length > 1)),
+    [plan]
+  );
 
   // Firm and brand of the order (brand = series such as One Helix when the order has one)
   const firmName = selectedOrder?.firm_name || (type === 'retail' ? 'Sarthak TMT' : '');
@@ -59,11 +67,33 @@ export const DispatchModal = ({ isOpen, onClose, selectedOrder, onDispatched }) 
   const alreadyDispatched = roundDispatchQty(history.reduce((acc, r) => acc + (Number(r.dispatch_qty) || 0), 0));
   const remaining = Math.max(0, roundDispatchQty(orderQty - alreadyDispatched));
 
-  // Dispatched / pending per lot from earlier dispatches
+  // Dispatched / pending per lot and section from earlier dispatches
   const prevLots = useMemo(() => lotDispatchTotals(history), [history]);
+  const prevSections = useMemo(() => sectionDispatchTotals(history), [history]);
   const lotPending = useCallback(
     (c, l) => Math.max(0, roundDispatchQty(l.qty - (prevLots.get(lotDispatchKey(c.key, l.key)) || 0))),
     [prevLots]
+  );
+  const sectionPending = useCallback(
+    (c, l, s) =>
+      Math.max(0, roundDispatchQty(s.qty - (prevSections.get(sectionDispatchKey(c.key, l.key, s.key)) || 0))),
+    [prevSections]
+  );
+  const isMultiSectionLot = (l) => Array.isArray(l?.sections) && l.sections.length > 1;
+  const lotEnteredQty = useCallback(
+    (c, l) => {
+      if (isMultiSectionLot(l)) {
+        return roundDispatchQty(
+          l.sections.reduce((acc, s) => {
+            const v = parseFloat(sectionInputs[sectionDispatchKey(c.key, l.key, s.key)]);
+            return acc + (v > 0 ? v : 0);
+          }, 0)
+        );
+      }
+      const v = parseFloat(lotInputs[lotDispatchKey(c.key, l.key)]);
+      return v > 0 ? roundDispatchQty(v) : 0;
+    },
+    [lotInputs, sectionInputs]
   );
   // Qty dispatched before lot-wise dispatch existed (not linked to any lot)
   const unlinkedQty = useMemo(() => {
@@ -72,7 +102,7 @@ export const DispatchModal = ({ isOpen, onClose, selectedOrder, onDispatched }) 
   }, [prevLots, alreadyDispatched]);
 
   const lotTotal = roundDispatchQty(
-    Object.values(lotInputs).reduce((acc, v) => acc + (parseFloat(v) > 0 ? parseFloat(v) : 0), 0)
+    plan.reduce((acc, c) => acc + c.lots.reduce((la, l) => la + lotEnteredQty(c, l), 0), 0)
   );
   const qtyNumber = useLots ? lotTotal : parseFloat(dispatchQty);
   const pendingAfter = Number.isFinite(qtyNumber) ? Math.max(0, roundDispatchQty(remaining - qtyNumber)) : remaining;
@@ -93,6 +123,7 @@ export const DispatchModal = ({ isOpen, onClose, selectedOrder, onDispatched }) 
       setPlan(info.plan || []);
       setHistory(rows);
       setLotInputs({});
+      setSectionInputs({});
       // The user always types the dispatch qty (never pre-filled)
       setDispatchQty('');
     } catch (err) {
@@ -109,20 +140,59 @@ export const DispatchModal = ({ isOpen, onClose, selectedOrder, onDispatched }) 
     setHistory([]);
     setPlan([]);
     setLotInputs({});
+    setSectionInputs({});
     setOrderQty(0);
     setDispatchQty('');
     loadInfo();
   }, [isOpen, selectedOrder, loadInfo]);
 
   const setLotQty = (c, l, value) => setLotInputs((prev) => ({ ...prev, [lotDispatchKey(c.key, l.key)]: value }));
+  const setSectionQty = (c, l, s, value) =>
+    setSectionInputs((prev) => ({ ...prev, [sectionDispatchKey(c.key, l.key, s.key)]: value }));
 
-  // Fill every pending lot of a consignee (or clear them if already filled)
+  const isConsigneeFilled = (c) => {
+    const pendingLots = c.lots.filter((l) => lotPending(c, l) > EPS);
+    return (
+      pendingLots.length > 0 &&
+      pendingLots.every((l) => {
+        if (!isMultiSectionLot(l)) {
+          return parseFloat(lotInputs[lotDispatchKey(c.key, l.key)]) > 0;
+        }
+        const pendingSecs = l.sections.filter((s) => sectionPending(c, l, s) > EPS);
+        return pendingSecs.length === 0 || pendingSecs.some((s) => parseFloat(sectionInputs[sectionDispatchKey(c.key, l.key, s.key)]) > 0);
+      })
+    );
+  };
+
+  // Fill every pending lot / section of a consignee (or clear them if already filled)
   const toggleConsignee = (c) => {
     const pendingLots = c.lots.filter((l) => lotPending(c, l) > EPS);
-    const allFilled = pendingLots.every((l) => parseFloat(lotInputs[lotDispatchKey(c.key, l.key)]) > 0);
+    const allFilled = isConsigneeFilled(c);
     setLotInputs((prev) => {
       const next = { ...prev };
-      for (const l of pendingLots) next[lotDispatchKey(c.key, l.key)] = allFilled ? '' : String(lotPending(c, l));
+      for (const l of pendingLots) {
+        if (!isMultiSectionLot(l)) {
+          next[lotDispatchKey(c.key, l.key)] = allFilled ? '' : String(lotPending(c, l));
+        }
+      }
+      return next;
+    });
+    setSectionInputs((prev) => {
+      const next = { ...prev };
+      for (const l of pendingLots) {
+        if (!isMultiSectionLot(l)) continue;
+        let lotBudget = lotPending(c, l);
+        for (const s of l.sections) {
+          const sKey = sectionDispatchKey(c.key, l.key, s.key);
+          if (allFilled) {
+            next[sKey] = '';
+          } else {
+            const fill = Math.min(sectionPending(c, l, s), lotBudget);
+            next[sKey] = fill > EPS ? String(roundDispatchQty(fill)) : '';
+            lotBudget = Math.max(0, roundDispatchQty(lotBudget - fill));
+          }
+        }
+      }
       return next;
     });
   };
@@ -141,25 +211,57 @@ export const DispatchModal = ({ isOpen, onClose, selectedOrder, onDispatched }) 
     if (useLots) {
       lots = [];
       for (const c of plan) {
+        const whoLabel = c.consignee_name || `Consignee ${c.key}`;
         for (const l of c.lots) {
-          const raw = lotInputs[lotDispatchKey(c.key, l.key)];
-          if (raw === undefined || String(raw).trim() === '') continue;
-          const q = parseFloat(raw);
-          if (!Number.isFinite(q) || q < 0) {
-            setFormError(`Enter a valid quantity for ${c.consignee_name || `Consignee ${c.key}`} - ${l.lot_no}.`);
-            return;
+          const lPending = lotPending(c, l);
+          if (isMultiSectionLot(l)) {
+            let lotSectionSum = 0;
+            for (const s of l.sections) {
+              const raw = sectionInputs[sectionDispatchKey(c.key, l.key, s.key)];
+              if (raw === undefined || String(raw).trim() === '') continue;
+              const sq = parseFloat(raw);
+              const sPending = sectionPending(c, l, s);
+              if (!Number.isFinite(sq) || sq < 0) {
+                setFormError(`Enter a valid quantity for ${whoLabel} - ${l.lot_no} (${s.section || 'Section'}).`);
+                return;
+              }
+              if (sq - sPending > EPS) {
+                setFormError(
+                  `${whoLabel} - ${l.lot_no} (${s.section || 'Section'}): quantity cannot be more than its pending ${fmt(sPending)}.`
+                );
+                return;
+              }
+              if (sq > 0) {
+                lotSectionSum = roundDispatchQty(lotSectionSum + sq);
+                lots.push({ consigneeKey: c.key, lotKey: l.key, sectionKey: s.key, qty: sq });
+              }
+            }
+            if (lotSectionSum - lPending > EPS) {
+              setFormError(
+                `${whoLabel} - ${l.lot_no}: combined section quantity (${fmt(lotSectionSum)}) cannot exceed lot pending (${fmt(lPending)}).`
+              );
+              return;
+            }
+          } else {
+            const raw = lotInputs[lotDispatchKey(c.key, l.key)];
+            if (raw === undefined || String(raw).trim() === '') continue;
+            const q = parseFloat(raw);
+            if (!Number.isFinite(q) || q < 0) {
+              setFormError(`Enter a valid quantity for ${whoLabel} - ${l.lot_no}.`);
+              return;
+            }
+            if (q - lPending > EPS) {
+              setFormError(
+                `${whoLabel} - ${l.lot_no}: quantity cannot be more than its pending ${fmt(lPending)}.`
+              );
+              return;
+            }
+            if (q > 0) lots.push({ consigneeKey: c.key, lotKey: l.key, qty: q });
           }
-          if (q - lotPending(c, l) > EPS) {
-            setFormError(
-              `${c.consignee_name || `Consignee ${c.key}`} - ${l.lot_no}: quantity cannot be more than its pending ${fmt(lotPending(c, l))}.`
-            );
-            return;
-          }
-          if (q > 0) lots.push({ consigneeKey: c.key, lotKey: l.key, qty: q });
         }
       }
       if (!lots.length) {
-        setFormError('Enter the dispatch quantity for at least one lot.');
+        setFormError('Enter the dispatch quantity for at least one lot or section.');
         return;
       }
     }
@@ -297,8 +399,8 @@ export const DispatchModal = ({ isOpen, onClose, selectedOrder, onDispatched }) 
 
             <p className="text-[11px] text-slate-500">
               {plan.length > 1
-                ? `This order has ${plan.length} consignees. Enter the quantity for each lot being dispatched.`
-                : 'Enter the quantity for each lot being dispatched.'}
+                ? `This order has ${plan.length} consignees. Enter the quantity for each ${hasMultiSections ? 'lot / section' : 'lot'} being dispatched.`
+                : `Enter the quantity for each ${hasMultiSections ? 'lot / section' : 'lot'} being dispatched.`}
             </p>
 
             {unlinkedQty > EPS && (
@@ -314,9 +416,7 @@ export const DispatchModal = ({ isOpen, onClose, selectedOrder, onDispatched }) 
             <div className="space-y-3 max-h-[45vh] overflow-y-auto pr-0.5">
               {plan.map((c, ci) => {
                 const cPending = roundDispatchQty(c.lots.reduce((acc, l) => acc + lotPending(c, l), 0));
-                const cNow = roundDispatchQty(
-                  c.lots.reduce((acc, l) => acc + (parseFloat(lotInputs[lotDispatchKey(c.key, l.key)]) > 0 ? parseFloat(lotInputs[lotDispatchKey(c.key, l.key)]) : 0), 0)
-                );
+                const cNow = roundDispatchQty(c.lots.reduce((acc, l) => acc + lotEnteredQty(c, l), 0));
                 return (
                   <div key={c.key} className="rounded-xl border border-slate-200 bg-white overflow-hidden">
                     {/* Consignee header */}
@@ -344,23 +444,162 @@ export const DispatchModal = ({ isOpen, onClose, selectedOrder, onDispatched }) 
                             disabled={inputsDisabled}
                             className="px-2 py-0.5 rounded border border-slate-200 bg-white text-[10px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer disabled:opacity-50"
                           >
-                            {c.lots.filter((l) => lotPending(c, l) > EPS).every((l) => parseFloat(lotInputs[lotDispatchKey(c.key, l.key)]) > 0)
-                              ? 'Clear'
-                              : 'All pending'}
+                            {isConsigneeFilled(c) ? 'Clear' : 'All pending'}
                           </button>
                         )}
                       </div>
                     </div>
 
-                    {/* Lots */}
+                    {/* Lots & Sections */}
                     <div className="divide-y divide-slate-100">
                       {c.lots.map((l) => {
                         const key = lotDispatchKey(c.key, l.key);
                         const done = prevLots.get(key) || 0;
                         const pending = lotPending(c, l);
+                        const closed = pending <= EPS;
+                        const multiSec = isMultiSectionLot(l);
+
+                        if (multiSec) {
+                          const lotNow = lotEnteredQty(c, l);
+                          const lotOver = lotNow - pending > EPS;
+                          const secLinked = roundDispatchQty(
+                            l.sections.reduce((acc, s) => acc + (prevSections.get(sectionDispatchKey(c.key, l.key, s.key)) || 0), 0)
+                          );
+                          const unlinkedLot = Math.max(0, roundDispatchQty(done - secLinked));
+
+                          return (
+                            <div key={l.key} className={closed ? 'bg-emerald-50/40' : 'bg-white'}>
+                              {/* Lot Summary Header */}
+                              <div className="grid grid-cols-2 sm:grid-cols-[1.4fr_0.8fr_0.8fr_0.8fr_1fr] items-center gap-2 px-3 py-2 bg-slate-50/80 text-[11px]">
+                                <div className="col-span-2 sm:col-span-1 min-w-0">
+                                  <p className="flex items-center gap-1 font-bold text-slate-900">
+                                    <Package className="w-3 h-3 text-slate-400 shrink-0" />
+                                    {l.lot_no}
+                                    <span className="ml-1 px-1.5 py-0.5 rounded bg-slate-200/70 text-[9px] font-bold text-slate-700">
+                                      {l.sections.length} sections
+                                    </span>
+                                  </p>
+                                  {l.grade && <p className="text-[10px] text-slate-500 truncate">{l.grade}</p>}
+                                </div>
+                                <div>
+                                  <span className="text-[9px] font-bold text-slate-400 uppercase block">Lot Ordered</span>
+                                  <span className="font-mono font-bold text-slate-800">{fmt(l.qty)}</span>
+                                </div>
+                                <div>
+                                  <span className="text-[9px] font-bold text-slate-400 uppercase block">Dispatched</span>
+                                  <span className="font-mono font-bold text-emerald-700">{fmt(done)}</span>
+                                </div>
+                                <div>
+                                  <span className="text-[9px] font-bold text-slate-400 uppercase block">Pending</span>
+                                  <span className="font-mono font-bold text-amber-700">{fmt(pending)}</span>
+                                </div>
+                                <div className="text-left sm:text-right">
+                                  {closed ? (
+                                    <span className="inline-block px-2 py-1 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                                      Fully dispatched
+                                    </span>
+                                  ) : (
+                                    <span
+                                      className={`inline-block px-2 py-1 rounded text-[10px] font-mono font-bold ${
+                                        lotOver
+                                          ? 'bg-red-100 text-[#a81b1e]'
+                                          : lotNow > 0
+                                            ? 'bg-red-50 text-[#a81b1e] border border-red-200'
+                                            : 'bg-slate-100 text-slate-500'
+                                      }`}
+                                    >
+                                      {lotNow > 0 ? `Now: ${fmt(lotNow)}` : 'Enter sections ↓'}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              {unlinkedLot > EPS && (
+                                <div className="px-3 py-1.5 bg-amber-50/70 border-t border-amber-100 text-[10px] text-amber-800">
+                                  {fmt(unlinkedLot)} was previously dispatched at lot level without section breakdown (lot pending: {fmt(pending)}).
+                                </div>
+                              )}
+
+                              {/* Section Rows */}
+                              <div className="divide-y divide-slate-100 border-t border-slate-100 bg-white">
+                                {l.sections.map((s, si) => {
+                                  const sKey = sectionDispatchKey(c.key, l.key, s.key);
+                                  const sDone = prevSections.get(sKey) || 0;
+                                  const sPending = sectionPending(c, l, s);
+                                  const sVal = sectionInputs[sKey] ?? '';
+                                  const sOver = parseFloat(sVal) - sPending > EPS || (lotOver && parseFloat(sVal) > 0);
+                                  const sClosed = closed || sPending <= EPS;
+                                  return (
+                                    <div
+                                      key={s.key}
+                                      className={`grid grid-cols-2 sm:grid-cols-[1.4fr_0.8fr_0.8fr_0.8fr_1fr] items-center gap-2 pl-6 pr-3 py-2 text-[11px] ${
+                                        sClosed ? 'bg-emerald-50/30' : ''
+                                      }`}
+                                    >
+                                      <div className="col-span-2 sm:col-span-1 min-w-0">
+                                        <p className="flex items-center gap-1.5 font-bold text-slate-800">
+                                          <Layers className="w-3 h-3 text-[#a81b1e] shrink-0" />
+                                          <span>{s.section || `Section ${si + 1}`}</span>
+                                          {fmtINR(s.price) && (
+                                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[9px] font-mono font-bold text-slate-700">
+                                              {fmtINR(s.price)}/MT
+                                            </span>
+                                          )}
+                                        </p>
+                                        {(s.grade || s.bundle_mode) && (
+                                          <p className="text-[10px] text-slate-500 truncate pl-4">
+                                            {[s.grade, s.bundle_mode].filter(Boolean).join(' · ')}
+                                          </p>
+                                        )}
+                                      </div>
+                                      <div>
+                                        <span className="text-[9px] font-bold text-slate-400 uppercase block">Ordered</span>
+                                        <span className="font-mono font-bold text-slate-800">{fmt(s.qty)}</span>
+                                      </div>
+                                      <div>
+                                        <span className="text-[9px] font-bold text-slate-400 uppercase block">Dispatched</span>
+                                        <span className="font-mono font-bold text-emerald-700">{fmt(sDone)}</span>
+                                      </div>
+                                      <div>
+                                        <span className="text-[9px] font-bold text-slate-400 uppercase block">Pending</span>
+                                        <span className="font-mono font-bold text-amber-700">{fmt(sPending)}</span>
+                                      </div>
+                                      <div>
+                                        {sClosed ? (
+                                          <span className="inline-block px-2 py-1 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                                            Fully dispatched
+                                          </span>
+                                        ) : (
+                                          <input
+                                            type="number"
+                                            step="0.001"
+                                            min="0"
+                                            max={Math.min(sPending, pending)}
+                                            inputMode="decimal"
+                                            placeholder="Qty (MT)"
+                                            aria-label={`Dispatch qty for ${c.consignee_name || `consignee ${ci + 1}`} ${l.lot_no} ${s.section}`}
+                                            value={sVal}
+                                            onChange={(e) => setSectionQty(c, l, s, e.target.value)}
+                                            disabled={inputsDisabled}
+                                            className={`w-full rounded-lg border px-2 py-1.5 text-xs font-bold text-slate-900 focus:outline-none disabled:bg-slate-50 ${
+                                              sOver
+                                                ? 'border-red-400 bg-red-50 focus:border-red-500'
+                                                : 'border-slate-200 bg-white focus:border-[#a81b1e]'
+                                            }`}
+                                          />
+                                        )}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          );
+                        }
+
                         const value = lotInputs[key] ?? '';
                         const over = parseFloat(value) - pending > EPS;
-                        const closed = pending <= EPS;
+                        const singleSec = Array.isArray(l.sections) && l.sections.length === 1 ? l.sections[0] : null;
                         return (
                           <div
                             key={l.key}
@@ -370,9 +609,16 @@ export const DispatchModal = ({ isOpen, onClose, selectedOrder, onDispatched }) 
                               <p className="flex items-center gap-1 font-bold text-slate-900">
                                 <Package className="w-3 h-3 text-slate-400 shrink-0" />
                                 {l.lot_no}
+                                {fmtINR(singleSec?.price || l.price) && (
+                                  <span className="ml-1 px-1.5 py-0.5 rounded bg-slate-100 text-[9px] font-mono font-bold text-slate-700">
+                                    {fmtINR(singleSec?.price || l.price)}/MT
+                                  </span>
+                                )}
                               </p>
-                              {(l.grade || l.section) && (
-                                <p className="text-slate-500 truncate">{[l.grade, l.section].filter(Boolean).join(' · ')}</p>
+                              {(l.grade || l.section || singleSec?.bundle_mode) && (
+                                <p className="text-slate-500 truncate">
+                                  {[l.grade, l.section, singleSec?.bundle_mode].filter(Boolean).join(' · ')}
+                                </p>
                               )}
                             </div>
                             <div>
@@ -476,7 +722,18 @@ export const DispatchModal = ({ isOpen, onClose, selectedOrder, onDispatched }) 
                           .map(
                             (c) =>
                               `${c.consignee_name || `Consignee ${c.key}`}: ${(c.lots || [])
-                                .map((l) => `${l.lot_no} ${fmt(l.dispatch_qty)}`)
+                                .map((l) =>
+                                  Array.isArray(l.sections) && l.sections.length > 0
+                                    ? `${l.lot_no} (${l.sections
+                                        .map(
+                                          (s) =>
+                                            `${s.section || 'Sec'}: ${fmt(s.dispatch_qty)}${
+                                              fmtINR(s.price) ? ` @ ${fmtINR(s.price)}` : ''
+                                            }`
+                                        )
+                                        .join(', ')})`
+                                    : `${l.lot_no} ${fmt(l.dispatch_qty)}`
+                                )
                                 .join(', ')}`
                           )
                           .join(' | ')}

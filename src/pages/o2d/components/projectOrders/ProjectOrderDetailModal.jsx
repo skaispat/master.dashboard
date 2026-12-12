@@ -1,6 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Modal } from '../common/Modal';
-import { dispatchApi, lotDispatchKey, lotDispatchTotals, formatIST } from '../../api/dispatchApi';
+import {
+  dispatchApi,
+  lotDispatchKey,
+  lotDispatchTotals,
+  sectionDispatchKey,
+  sectionDispatchTotals,
+  formatIST,
+} from '../../api/dispatchApi';
 import { Building, FileText, User, Calendar, Layers, MapPin, Package, Truck, History, Receipt, Pencil } from 'lucide-react';
 
 const EPS = 0.0005;
@@ -59,6 +66,7 @@ export const ProjectOrderDetailModal = ({ isOpen, onClose, order, onEdit }) => {
   }, [isOpen, order?.db_id]);
 
   const lotTotals = useMemo(() => lotDispatchTotals(dispatches), [dispatches]);
+  const sectionTotals = useMemo(() => sectionDispatchTotals(dispatches), [dispatches]);
 
   if (!order) return null;
 
@@ -97,6 +105,11 @@ export const ProjectOrderDetailModal = ({ isOpen, onClose, order, onEdit }) => {
   const lotInfo = (d, l) => {
     const dispatched = lotTotals.get(lotDispatchKey(d.key, l.key)) || 0;
     return { dispatched, pending: Math.max(0, num(l.qty) - dispatched) };
+  };
+  const sectionInfo = (d, l, sec, si) => {
+    const secKey = String(sec?.key ?? si);
+    const dispatched = sectionTotals.get(sectionDispatchKey(d.key, l.key, secKey)) || 0;
+    return { dispatched, pending: Math.max(0, num(sec.qty) - dispatched) };
   };
 
   return (
@@ -323,31 +336,36 @@ export const ProjectOrderDetailModal = ({ isOpen, onClose, order, onEdit }) => {
 
                                 {/* Mobile section cards */}
                                 <div className="block sm:hidden px-2.5 pb-2.5 space-y-2">
-                                  {secs.map((sec, si) => (
-                                    <div key={si} className="rounded-md border border-slate-200 bg-slate-50/70 p-2 space-y-2">
-                                      <div className="flex items-center justify-between gap-2">
-                                        <span className="text-[10px] font-bold uppercase text-slate-500">Section {si + 1}</span>
-                                        <span className="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-bold text-slate-900">
-                                          {sec.section || '—'}
-                                        </span>
+                                  {secs.map((sec, si) => {
+                                    const secStat = sectionInfo(d, l, sec, si);
+                                    return (
+                                      <div key={si} className="rounded-md border border-slate-200 bg-slate-50/70 p-2 space-y-2">
+                                        <div className="flex items-center justify-between gap-2">
+                                          <span className="text-[10px] font-bold uppercase text-slate-500">Section {si + 1}</span>
+                                          <span className="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-bold text-slate-900">
+                                            {sec.section || '—'}
+                                          </span>
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+                                          <Field label="Grade">{sec.grade || l.grade || d.grade || '—'}</Field>
+                                          <Field label="Mode of Bundle">{sec.bundle_mode || '—'}</Field>
+                                          <Field label="Ordered Qty" valueClass="font-mono font-bold text-slate-900">{fmtMT(sec.qty)}</Field>
+                                          <Field label="Dispatched" valueClass="font-mono font-bold text-emerald-700">{fmtMT(secStat.dispatched)}</Field>
+                                          <Field label="Pending" valueClass="font-mono font-bold text-amber-700">{fmtMT(secStat.pending)}</Field>
+                                          <Field label="Price / MT" valueClass="font-mono text-slate-800">{fmtINR(sec.price)}</Field>
+                                          <Field label="Taxable Value" valueClass="font-mono text-slate-800">
+                                            {fmtINR(num(sec.qty) * num(sec.price))}
+                                          </Field>
+                                          <Field label={`GST (${fmtPct(sec.gst_percent)})`} valueClass="font-mono text-slate-800">
+                                            {fmtINR(sec.gst_amount)}
+                                          </Field>
+                                          <Field label="Total Price" className="col-span-2" valueClass="font-mono font-bold text-slate-900">
+                                            {fmtINR(sec.total_price)}
+                                          </Field>
+                                        </div>
                                       </div>
-                                      <div className="grid grid-cols-2 gap-x-3 gap-y-2">
-                                        <Field label="Grade">{sec.grade || l.grade || d.grade || '—'}</Field>
-                                        <Field label="Mode of Bundle">{sec.bundle_mode || '—'}</Field>
-                                        <Field label="Qty" valueClass="font-mono font-bold text-slate-900">{fmtMT(sec.qty)}</Field>
-                                        <Field label="Price / MT" valueClass="font-mono text-slate-800">{fmtINR(sec.price)}</Field>
-                                        <Field label="Taxable Value" valueClass="font-mono text-slate-800">
-                                          {fmtINR(num(sec.qty) * num(sec.price))}
-                                        </Field>
-                                        <Field label={`GST (${fmtPct(sec.gst_percent)})`} valueClass="font-mono text-slate-800">
-                                          {fmtINR(sec.gst_amount)}
-                                        </Field>
-                                        <Field label="Total Price" className="col-span-2" valueClass="font-mono font-bold text-slate-900">
-                                          {fmtINR(sec.total_price)}
-                                        </Field>
-                                      </div>
-                                    </div>
-                                  ))}
+                                    );
+                                  })}
                                 </div>
 
                                 {/* Desktop section table */}
@@ -359,7 +377,9 @@ export const ProjectOrderDetailModal = ({ isOpen, onClose, order, onEdit }) => {
                                         <th className="py-1.5 px-2">Section</th>
                                         <th className="py-1.5 px-2">Grade</th>
                                         <th className="py-1.5 px-2 whitespace-nowrap">Mode of Bundle</th>
-                                        <th className="py-1.5 px-2 text-right">Qty</th>
+                                        <th className="py-1.5 px-2 text-right">Ordered</th>
+                                        <th className="py-1.5 px-2 text-right">Dispatched</th>
+                                        <th className="py-1.5 px-2 text-right">Pending</th>
                                         <th className="py-1.5 px-2 text-right whitespace-nowrap">Price / MT</th>
                                         <th className="py-1.5 px-2 text-right">Taxable</th>
                                         <th className="py-1.5 px-2 text-right whitespace-nowrap">GST %</th>
@@ -368,20 +388,25 @@ export const ProjectOrderDetailModal = ({ isOpen, onClose, order, onEdit }) => {
                                       </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
-                                      {secs.map((sec, si) => (
-                                        <tr key={si} className="hover:bg-slate-50">
-                                          <td className="py-1.5 px-3 font-mono text-slate-400">{si + 1}</td>
-                                          <td className="py-1.5 px-2 font-bold text-slate-900">{sec.section || '—'}</td>
-                                          <td className="py-1.5 px-2 text-slate-700">{sec.grade || l.grade || d.grade || '—'}</td>
-                                          <td className="py-1.5 px-2 text-slate-700">{sec.bundle_mode || '—'}</td>
-                                          <td className="py-1.5 px-2 text-right font-mono font-bold text-slate-900 whitespace-nowrap">{fmtMT(sec.qty)}</td>
-                                          <td className="py-1.5 px-2 text-right font-mono text-slate-700">{fmtINR(sec.price)}</td>
-                                          <td className="py-1.5 px-2 text-right font-mono text-slate-700">{fmtINR(num(sec.qty) * num(sec.price))}</td>
-                                          <td className="py-1.5 px-2 text-right font-mono text-slate-700">{fmtPct(sec.gst_percent)}</td>
-                                          <td className="py-1.5 px-2 text-right font-mono text-slate-700">{fmtINR(sec.gst_amount)}</td>
-                                          <td className="py-1.5 px-3 text-right font-mono font-bold text-slate-900">{fmtINR(sec.total_price)}</td>
-                                        </tr>
-                                      ))}
+                                      {secs.map((sec, si) => {
+                                        const secStat = sectionInfo(d, l, sec, si);
+                                        return (
+                                          <tr key={si} className="hover:bg-slate-50">
+                                            <td className="py-1.5 px-3 font-mono text-slate-400">{si + 1}</td>
+                                            <td className="py-1.5 px-2 font-bold text-slate-900">{sec.section || '—'}</td>
+                                            <td className="py-1.5 px-2 text-slate-700">{sec.grade || l.grade || d.grade || '—'}</td>
+                                            <td className="py-1.5 px-2 text-slate-700">{sec.bundle_mode || '—'}</td>
+                                            <td className="py-1.5 px-2 text-right font-mono font-bold text-slate-900 whitespace-nowrap">{fmtMT(sec.qty)}</td>
+                                            <td className="py-1.5 px-2 text-right font-mono font-bold text-emerald-700 whitespace-nowrap">{fmtMT(secStat.dispatched)}</td>
+                                            <td className="py-1.5 px-2 text-right font-mono font-bold text-amber-700 whitespace-nowrap">{fmtMT(secStat.pending)}</td>
+                                            <td className="py-1.5 px-2 text-right font-mono text-slate-700">{fmtINR(sec.price)}</td>
+                                            <td className="py-1.5 px-2 text-right font-mono text-slate-700">{fmtINR(num(sec.qty) * num(sec.price))}</td>
+                                            <td className="py-1.5 px-2 text-right font-mono text-slate-700">{fmtPct(sec.gst_percent)}</td>
+                                            <td className="py-1.5 px-2 text-right font-mono text-slate-700">{fmtINR(sec.gst_amount)}</td>
+                                            <td className="py-1.5 px-3 text-right font-mono font-bold text-slate-900">{fmtINR(sec.total_price)}</td>
+                                          </tr>
+                                        );
+                                      })}
                                     </tbody>
                                     {secs.length > 1 && (
                                       <tfoot className="bg-slate-50 border-t border-slate-200 font-mono font-bold text-slate-900">
@@ -390,6 +415,8 @@ export const ProjectOrderDetailModal = ({ isOpen, onClose, order, onEdit }) => {
                                             Lot Total
                                           </td>
                                           <td className="py-1.5 px-2 text-right whitespace-nowrap">{fmtMT(l.qty)}</td>
+                                          <td className="py-1.5 px-2 text-right text-emerald-700 whitespace-nowrap">{fmtMT(dispatched)}</td>
+                                          <td className="py-1.5 px-2 text-right text-amber-700 whitespace-nowrap">{fmtMT(pending)}</td>
                                           <td />
                                           <td className="py-1.5 px-2 text-right">{fmtINR(taxable)}</td>
                                           <td />
@@ -530,6 +557,12 @@ export const ProjectOrderDetailModal = ({ isOpen, onClose, order, onEdit }) => {
                             >
                               <strong>{c.consignee_name || `Consignee ${c.key}`}</strong> · {l.lot_no} ·{' '}
                               <span className="font-mono font-bold">{fmtMT(l.dispatch_qty)}</span>
+                              {Array.isArray(l.sections) && l.sections.length > 0 && (
+                                <span className="text-slate-500">
+                                  {' '}
+                                  ({l.sections.map((s) => `${s.section || 'Sec'}: ${fmtMT(s.dispatch_qty)}`).join(', ')})
+                                </span>
+                              )}
                             </span>
                           ))
                         )}
