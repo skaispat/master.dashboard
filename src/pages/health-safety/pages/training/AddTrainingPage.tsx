@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { hsPath } from '../../routes';
 import { Department } from '../../types/database';
 import { useAuth } from '../../context/AuthContext';
 import { DataService } from '../../services/dataService';
@@ -6,7 +7,6 @@ import { useToast } from '../../context/ToastContext';
 import { PhotoUploader, UploadedPhoto } from '../../components/common/PhotoUploader';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Save } from 'lucide-react';
-import { hsPath } from '../../routes';
 
 export const AddTrainingPage: React.FC = () => {
   const { currentUser, isOfficer } = useAuth();
@@ -147,7 +147,7 @@ export const AddTrainingPage: React.FC = () => {
         <form onSubmit={handleSubmit}>
           
           {/* Row 1: Department & Area */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px', marginBottom: '16px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))', gap: '16px', marginBottom: '16px' }}>
             <div className="form-group">
               <label className="form-label">
                 Department Name <span className="required">*</span>
@@ -221,7 +221,7 @@ export const AddTrainingPage: React.FC = () => {
           </div>
 
           {/* Row 2: Topic & Number of Persons */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px', marginBottom: '16px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))', gap: '16px', marginBottom: '16px' }}>
             <div className="form-group">
               <label className="form-label">
                 Training Topic <span className="required">*</span>
@@ -251,7 +251,7 @@ export const AddTrainingPage: React.FC = () => {
           </div>
 
           {/* Row 3: Training Date & Conducted By */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px', marginBottom: '16px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))', gap: '16px', marginBottom: '16px' }}>
             <div className="form-group">
               <label className="form-label">
                 Training Date <span className="required">*</span>

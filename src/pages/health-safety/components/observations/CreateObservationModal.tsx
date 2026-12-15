@@ -184,7 +184,7 @@ export const CreateObservationModal: React.FC<CreateObservationModalProps> = ({
 
     setIsSubmitting(true);
     try {
-      await DataService.createObservationWithTask({
+      const created = await DataService.createObservationWithTask({
         department_id: Number(departmentId),
         area: area.trim(),
         observation_text: observationText.trim(),
@@ -194,6 +194,17 @@ export const CreateObservationModal: React.FC<CreateObservationModalProps> = ({
         priority,
         photo_urls: photos.map((p) => ({ url: p.url, file_name: p.file_name })),
         officer_id: currentUser.emp_id,
+      });
+
+      // WhatsApp to the assignee runs in the background; warn only if it fails.
+      created.whatsapp?.then((wa) => {
+        if (!wa.sent) {
+          showToast({
+            type: 'warning',
+            title: 'WhatsApp Not Sent',
+            message: `Observation was created, but the WhatsApp message could not be sent: ${wa.error || 'unknown error'}`,
+          });
+        }
       });
 
       showToast({
@@ -236,7 +247,7 @@ export const CreateObservationModal: React.FC<CreateObservationModalProps> = ({
               title="Department & Plant Location"
               icon={<Building2 size={16} />}
             />
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))', gap: '14px' }}>
               <div className="form-group">
                 <label className="form-label">
                   Department <span className="required">*</span>
@@ -278,7 +289,7 @@ export const CreateObservationModal: React.FC<CreateObservationModalProps> = ({
               title="Risk Assessment & Priority"
               icon={<AlertTriangle size={16} />}
             />
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px', alignItems: 'center' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))', gap: '14px', alignItems: 'center' }}>
               <div className="form-group">
                 <label className="form-label">
                   Priority Rating <span className="required">*</span>
@@ -355,7 +366,7 @@ export const CreateObservationModal: React.FC<CreateObservationModalProps> = ({
               title="Task Assignment & Due Date"
               icon={<UserIcon size={16} />}
             />
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))', gap: '14px' }}>
               <div className="form-group">
                 <label className="form-label">
                   Task Assignee <span className="required">*</span>

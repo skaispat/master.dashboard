@@ -11,8 +11,11 @@ import {
   Bell,
   X,
   ShieldCheck,
-  GraduationCap
+  GraduationCap,
+  Gavel,
+  HardHat
 } from 'lucide-react';
+import { canManageFines } from '../../utils/access';
 import { hsPath } from '../../routes';
 
 interface AppSidebarProps {
@@ -133,6 +136,22 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ isOpen, onClose }) => {
                 <span>My Task</span>
               </NavLink>
             </>
+          )}
+
+          {/* Fine (Penalty) - Health & Safety / Super Admin */}
+          {canManageFines(currentUser) && (
+            <NavLink to={hsPath('/fines')} className={navLinkClass} onClick={onClose}>
+              <Gavel size={18} color="#b91c1c" />
+              <span>Fine (Penalty)</span>
+            </NavLink>
+          )}
+
+          {/* PPE Issue - Health & Safety / Super Admin */}
+          {canManageFines(currentUser) && (
+            <NavLink to={hsPath('/ppe')} className={navLinkClass} onClick={onClose}>
+              <HardHat size={18} color="#d97706" />
+              <span>PPE Issue</span>
+            </NavLink>
           )}
 
           <NavLink to={hsPath('/notifications')} className={navLinkClass} onClick={onClose}>

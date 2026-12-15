@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
-import { CheckSquare, ClipboardList, Database, KeyRound, Video, Settings, ListTodo, FileCheck, Calendar, User, Share2, DoorOpen, Sparkles } from 'lucide-react'
+import { CheckSquare, ClipboardList, Database, KeyRound, Video, Settings, ListTodo, FileCheck, Calendar, User, Share2, DoorOpen, Sparkles, Gavel } from 'lucide-react'
 import Sidebar from "./Sidebar"
 import { ModuleShell, ModuleToolbar, MODULE_MAIN_CLASS } from "../../../../components/ModuleLayout"
 import { DATA_DEPARTMENTS } from "../../constants/departments"
@@ -102,6 +102,14 @@ export default function AdminLayout({ children }) {
       active: location.pathname === "/checklist/dashboard/mill-gate-pass",
       showFor: ["admin", "user"],
       permission: "mill_gate_pass"
+    },
+    {
+      href: "/checklist/dashboard/housekeeping-fine",
+      label: "Housekeeping Fine",
+      icon: Gavel,
+      active: location.pathname === "/checklist/dashboard/housekeeping-fine",
+      showFor: ["admin", "user"],
+      permission: "housekeeping_fine"
     },
     {
       href: "#",

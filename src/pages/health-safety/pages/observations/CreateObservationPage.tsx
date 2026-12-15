@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { hsPath } from '../../routes';
 import { Department, User, PriorityLevel, PRIORITY_RISK_MAP } from '../../types/database';
 import { useAuth } from '../../context/AuthContext';
 import { DataService } from '../../services/dataService';
@@ -21,7 +22,6 @@ import {
   Sparkles
 } from 'lucide-react';
 import { formatISTDateTime } from '../../utils/dateUtils';
-import { hsPath } from '../../routes';
 
 const StepHeader: React.FC<{ step: number; title: string; icon: React.ReactNode }> = ({
   step,
@@ -179,7 +179,7 @@ export const CreateObservationPage: React.FC = () => {
 
     setIsSubmitting(true);
     try {
-      await DataService.createObservationWithTask({
+      const created = await DataService.createObservationWithTask({
         department_id: Number(departmentId),
         area: area.trim(),
         observation_text: observationText.trim(),
@@ -189,6 +189,17 @@ export const CreateObservationPage: React.FC = () => {
         priority,
         photo_urls: photos.map((p) => ({ url: p.url, file_name: p.file_name })),
         officer_id: currentUser.emp_id,
+      });
+
+      // WhatsApp to the assignee runs in the background; warn only if it fails.
+      created.whatsapp?.then((wa) => {
+        if (!wa.sent) {
+          showToast({
+            type: 'warning',
+            title: 'WhatsApp Not Sent',
+            message: `Observation was created, but the WhatsApp message could not be sent: ${wa.error || 'unknown error'}`,
+          });
+        }
       });
 
       showToast({
@@ -232,7 +243,7 @@ export const CreateObservationPage: React.FC = () => {
               icon={<Building2 size={18} />}
             />
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))', gap: '16px' }}>
               {/* Department Dropdown */}
               <div className="form-group">
                 <label className="form-label">
@@ -271,7 +282,7 @@ export const CreateObservationPage: React.FC = () => {
 
           {/* STEP 2: RISK ASSESSMENT */}
           <div className="ehs-card" style={{ padding: '20px' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px', alignItems: 'center' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))', gap: '16px', alignItems: 'center' }}>
               <div className="form-group">
                 <label className="form-label">
                   Priority <span className="required">*</span>
@@ -360,7 +371,7 @@ export const CreateObservationPage: React.FC = () => {
               icon={<UserIcon size={18} />}
             />
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '18px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))', gap: '18px' }}>
               {/* Assignee */}
               <div className="form-group">
                 <label className="form-label">

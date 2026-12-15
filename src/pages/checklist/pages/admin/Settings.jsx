@@ -13,6 +13,7 @@ const AVAILABLE_PAGES = [
     { id: 'observations', label: 'Observations' },
     { id: 'delegated_tasks', label: 'Delegated Tasks' },
     { id: 'mill_gate_pass', label: 'Mill Gate Pass' },
+    { id: 'housekeeping_fine', label: 'Housekeeping Fine' },
     { id: 'data_pages', label: 'Department / Data Pages' },
     { id: 'profile', label: 'My Profile' },
     { id: 'settings', label: 'Settings' },

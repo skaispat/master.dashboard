@@ -177,7 +177,7 @@ export const MyTasksPage: React.FC = () => {
 
         // 3. Participant check
         const isParticipant = Boolean(
-          t.participants?.some((p) =>
+          t.participants?.some((p) => 
             (currentEmpId && Number(p.user_id) === currentEmpId) ||
             (currentUser?.emp_id && String(p.user_id).trim() === String(currentUser.emp_id).trim()) ||
             (currentUser?.id && String(p.user_id).trim() === String(currentUser.id).trim())
@@ -186,7 +186,7 @@ export const MyTasksPage: React.FC = () => {
 
         // 4. Corrective work submitted by me
         const submittedByMe = Boolean(
-          t.corrective_actions?.some((ca: any) =>
+          t.corrective_actions?.some((ca: any) => 
             (currentEmpId && Number(ca.submitted_by) === currentEmpId) ||
             (currentUser?.emp_id && String(ca.submitted_by).trim() === String(currentUser.emp_id).trim()) ||
             (currentUser?.id && String(ca.submitted_by).trim() === String(currentUser.id).trim())
@@ -345,7 +345,7 @@ export const MyTasksPage: React.FC = () => {
         </div>
 
         {/* Department Filter */}
-        <div style={{ width: '180px' }}>
+        <div style={{ flex: '1 1 180px', minWidth: 0 }}>
           <select
             className="form-select"
             value={deptFilter}

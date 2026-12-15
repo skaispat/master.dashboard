@@ -8,6 +8,9 @@ import { AppSidebar } from './components/layout/AppSidebar';
 import { NotificationDropdown } from './components/layout/NotificationDropdown';
 import { ModuleToolbar, MODULE_MAIN_CLASS } from '../../components/ModuleLayout';
 import { hsPath } from './routes';
+import { FinePage } from './pages/fines/FinePage';
+import { PpeIssuePage } from './pages/ppe/PpeIssuePage';
+import { canManageFines } from './utils/access';
 
 // Pages
 import { DashboardPage } from './pages/dashboard/DashboardPage';
@@ -135,6 +138,26 @@ export const AppRoutes: React.FC = () => {
         element={
           <MainLayout>
             {isAdminOrOfficer ? <AddTrainingPage /> : <Navigate to={hsPath('/')} replace />}
+          </MainLayout>
+        }
+      />
+
+      {/* Fine (Penalty) - Health & Safety / Super Admin only */}
+      <Route
+        path="fines"
+        element={
+          <MainLayout>
+            {canManageFines(currentUser) ? <FinePage /> : <Navigate to={hsPath('/')} replace />}
+          </MainLayout>
+        }
+      />
+
+      {/* PPE Issue - Health & Safety / Super Admin only */}
+      <Route
+        path="ppe"
+        element={
+          <MainLayout>
+            {canManageFines(currentUser) ? <PpeIssuePage /> : <Navigate to={hsPath('/')} replace />}
           </MainLayout>
         }
       />

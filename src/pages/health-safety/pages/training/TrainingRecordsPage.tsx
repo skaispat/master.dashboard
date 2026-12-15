@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { hsPath } from '../../routes';
 import { TrainingRecord, Department } from '../../types/database';
 import { DataService, subscribeToDataChanges } from '../../services/dataService';
 import { PhotoGallery } from '../../components/common/PhotoGallery';
@@ -23,7 +24,6 @@ import {
   Calendar,
   UserCheck
 } from 'lucide-react';
-import { hsPath } from '../../routes';
 
 export const TrainingRecordsPage: React.FC = () => {
   const { currentUser, isOfficer } = useAuth();
@@ -133,6 +133,7 @@ export const TrainingRecordsPage: React.FC = () => {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
+          flexWrap: 'wrap',
           gap: '12px',
           marginBottom: '16px',
         }}

@@ -37,6 +37,7 @@ const UserTasks = lazy(() => import("./pages/checklist/pages/user/Tasks"))
 const CalendarPage = lazy(() => import("./pages/checklist/pages/CalendarPage"))
 const MillGatePass = lazy(() => import("./pages/checklist/pages/MillGatePass"))
 const Observations = lazy(() => import("./pages/checklist/pages/admin/Observations"))
+const HousekeepingFine = lazy(() => import("./pages/checklist/pages/admin/HousekeepingFine"))
 
 const HouseKeepingData = lazy(() => import("./pages/checklist/components/data/HouseKeepingData"))
 const StoreData = lazy(() => import("./pages/checklist/components/data/StoreData"))
@@ -314,6 +315,7 @@ function AppRoutes() {
           <Route path="dashboard/settings" element={<ChecklistProtectedRoute requiredPermission="settings"><SettingsChecklist /></ChecklistProtectedRoute>} />
           <Route path="dashboard/calendar" element={<ChecklistProtectedRoute requiredPermission="dashboard"><CalendarPage /></ChecklistProtectedRoute>} />
           <Route path="dashboard/mill-gate-pass" element={<ChecklistProtectedRoute requiredPermission="dashboard"><MillGatePass /></ChecklistProtectedRoute>} />
+          <Route path="dashboard/housekeeping-fine" element={<ChecklistProtectedRoute requiredPermission="housekeeping_fine"><HousekeepingFine /></ChecklistProtectedRoute>} />
           <Route path="dashboard/observations" element={<ChecklistProtectedRoute requiredPermission="observations" allowedRoles={['admin']}><Observations /></ChecklistProtectedRoute>} />
         </Route>
 
