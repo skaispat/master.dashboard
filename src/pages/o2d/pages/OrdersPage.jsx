@@ -282,7 +282,7 @@ export const OrdersPage = () => {
       {/* Page Header */}
       <div className="flex items-start sm:items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-lg sm:text-2xl font-extrabold text-slate-900 tracking-tight leading-tight">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">
             {ownOrdersOnly
               ? 'My Orders'
               : effectiveBrand === 'jsw'

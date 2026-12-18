@@ -97,7 +97,7 @@ export const FirmsPage = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Firms</h1>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">Firms</h1>
           <p className="text-xs text-slate-500 font-medium mt-0.5">
             Company firms have their own data. Distributor firms belong to Sarthak TMT.
           </p>

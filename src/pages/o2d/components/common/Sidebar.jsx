@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { APP_PAGES } from '../../data/pageAccess';
+import { moduleNavItem, moduleNavIconTone, MODULE_NAV_ICON, MODULE_BACKDROP } from '../../../../components/ModuleLayout';
 import {
   LayoutDashboard,
   ShoppingCart,
@@ -94,7 +95,7 @@ export const Sidebar = ({ activeTab, onSelectTab, isOpen, onToggle, onClose }) =
       {/* Mobile Overlay */}
       {isOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm md:hidden"
+          className={`fixed inset-0 z-40 ${MODULE_BACKDROP} md:hidden`}
           onClick={onClose}
           aria-hidden="true"
         />
@@ -105,14 +106,14 @@ export const Sidebar = ({ activeTab, onSelectTab, isOpen, onToggle, onClose }) =
         {/* Sidebar Panel: full-height drawer on mobile, collapsible column on desktop */}
         <aside
           aria-label="Main navigation"
-          className={`fixed inset-y-0 left-0 h-full w-72 max-w-[85vw] md:max-w-none md:static md:h-full border-r border-gray-100 bg-white transition-all duration-300 ease-in-out flex flex-col overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch] pb-[max(1rem,env(safe-area-inset-bottom))] ${isOpen
-            ? 'p-4 translate-x-0 shadow-2xl md:shadow-none md:w-64'
-            : '-translate-x-full pointer-events-none md:translate-x-0 md:w-0 md:p-0 md:overflow-hidden md:border-r-0'
+          className={`fixed inset-y-0 left-0 h-full w-64 max-w-[80vw] md:max-w-none md:static md:h-full border-r border-gray-100 bg-white transition-[transform,width] duration-300 ease-in-out flex flex-col overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch] pb-[max(1rem,env(safe-area-inset-bottom))] ${isOpen
+            ? 'px-3 pt-3 translate-x-0 shadow-2xl md:shadow-none md:w-56'
+            : '-translate-x-full pointer-events-none md:translate-x-0 md:w-0 md:p-0 md:overflow-hidden md:border-r-0 invisible md:visible'
             }`}
         >
           {/* Mobile drawer header */}
-          <div className="flex items-center justify-between pb-3 mb-2 border-b border-slate-200 md:hidden">
-            <span className="text-sm font-black text-slate-900 tracking-tight">Order to Dispatch</span>
+          <div className="flex items-center justify-between pb-3 mb-2 border-b border-gray-100 md:hidden">
+            <span className="text-xs font-black uppercase tracking-widest text-gray-900">Order to Dispatch</span>
             <button
               onClick={onClose}
               aria-label="Close menu"
@@ -123,7 +124,7 @@ export const Sidebar = ({ activeTab, onSelectTab, isOpen, onToggle, onClose }) =
           </div>
 
           {/* Navigation Links */}
-          <div className="space-y-1 pt-1 flex-1">
+          <div className="space-y-0.5 pt-1 flex-1">
             {navigation.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
@@ -134,18 +135,12 @@ export const Sidebar = ({ activeTab, onSelectTab, isOpen, onToggle, onClose }) =
                     onSelectTab(item.id);
                     closeOnMobile();
                   }}
-                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 md:py-2 text-left text-sm md:text-xs font-semibold transition cursor-pointer ${isActive
-                    ? 'bg-red-50 text-[#a81b1e] font-bold border-l-3 border-[#a81b1e]'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                    }`}
+                  className={moduleNavItem(isActive)}
                 >
-                  <Icon
-                    className={`w-4 h-4 ${isActive ? 'text-[#a81b1e]' : 'text-slate-400'
-                      }`}
-                  />
+                  <Icon className={`${MODULE_NAV_ICON} ${moduleNavIconTone(item.label)}`} />
                   <span className="flex-1">{item.label}</span>
                   {item.viewOnly && (
-                    <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200">
+                    <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 border border-gray-200">
                       View
                     </span>
                   )}
@@ -160,7 +155,7 @@ export const Sidebar = ({ activeTab, onSelectTab, isOpen, onToggle, onClose }) =
         <button
           onClick={onToggle || onClose}
           title={isOpen ? 'Collapse sidebar' : 'Expand sidebar'}
-          className={`hidden md:flex absolute z-50 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-white border border-slate-300 text-slate-600 hover:text-[#a81b1e] hover:border-[#a81b1e] hover:bg-red-50 shadow-sm items-center justify-center transition-all duration-300 cursor-pointer ${isOpen ? 'left-[244px]' : 'left-0'
+          className={`hidden md:flex absolute z-50 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-white border border-slate-300 text-slate-600 hover:text-[#a81b1e] hover:border-[#a81b1e] hover:bg-red-50 shadow-sm items-center justify-center transition-all duration-300 cursor-pointer ${isOpen ? 'left-[212px]' : 'left-0'
             }`}
         >
           {isOpen ? (

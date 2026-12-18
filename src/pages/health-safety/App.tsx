@@ -78,10 +78,16 @@ const MainLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       <AppSidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
         {/* Module toolbar (same height in every module) with H&S notifications */}
-        <ModuleToolbar title="Health & Safety" onMenuClick={() => setSidebarOpen(!sidebarOpen)} childrenAlign="end">
+        <ModuleToolbar mobileOnly title="Health & Safety" onMenuClick={() => setSidebarOpen(!sidebarOpen)} childrenAlign="end">
           <NotificationDropdown />
         </ModuleToolbar>
-        <main className={MODULE_MAIN_CLASS}>{children}</main>
+        <main className={MODULE_MAIN_CLASS}>
+          {/* Desktop: the toolbar is hidden, so the notification bell sits at the top right of the content */}
+          <div className="hidden md:flex justify-end -mt-2 mb-2">
+            <NotificationDropdown />
+          </div>
+          {children}
+        </main>
       </div>
     </>
   );

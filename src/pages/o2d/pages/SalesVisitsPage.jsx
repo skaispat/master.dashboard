@@ -233,7 +233,7 @@ export const SalesVisitsPage = () => {
       <div className="flex items-start sm:items-center justify-between gap-3 bg-white p-4 sm:p-5 rounded-xl border border-slate-200/80 shadow-xs">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight">Sales Visits</h1>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">Sales Visits</h1>
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
               {displayedVisits.length} Visits
             </span>

@@ -66,7 +66,7 @@ export const MyObservationsPage: React.FC = () => {
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Sparkles size={22} color="var(--brand-primary)" />
-          <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0 }}>My Personal Observations</h2>
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">My Personal Observations</h2>
         </div>
 
         <button className="btn btn-primary btn-sm" onClick={() => setShowCreateModal(true)}>

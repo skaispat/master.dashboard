@@ -95,14 +95,14 @@ export default function AdminLayout({ children }) {
       showFor: ["admin", "user"],
       permission: "delegated_tasks"
     },
-    {
-      href: "/checklist/dashboard/mill-gate-pass",
-      label: "Mill Gate Pass",
-      icon: DoorOpen,
-      active: location.pathname === "/checklist/dashboard/mill-gate-pass",
-      showFor: ["admin", "user"],
-      permission: "mill_gate_pass"
-    },
+    // {
+    //   href: "/checklist/dashboard/mill-gate-pass",
+    //   label: "Mill Gate Pass",
+    //   icon: DoorOpen,
+    //   active: location.pathname === "/checklist/dashboard/mill-gate-pass",
+    //   showFor: ["admin", "user"],
+    //   permission: "mill_gate_pass"
+    // },
     {
       href: "/checklist/dashboard/housekeeping-fine",
       label: "Housekeeping Fine",
@@ -128,14 +128,14 @@ export default function AdminLayout({ children }) {
     //   showFor: ["admin", "user"],
     //   permission: "dashboard"
     // },
-    {
-      href: "/checklist/dashboard/profile",
-      label: "My Profile",
-      icon: User,
-      active: location.pathname === "/checklist/dashboard/profile",
-      showFor: ["admin", "user"],
-      permission: "profile"
-    },
+    // {
+    //   href: "/checklist/dashboard/profile",
+    //   label: "My Profile",
+    //   icon: User,
+    //   active: location.pathname === "/checklist/dashboard/profile",
+    //   showFor: ["admin", "user"],
+    //   permission: "profile"
+    // },
     {
       href: "/checklist/dashboard/settings",
       label: "Settings",
@@ -144,22 +144,22 @@ export default function AdminLayout({ children }) {
       showFor: ["admin", "user"],
       permission: "settings"
     },
-    {
-      href: "/checklist/dashboard/license",
-      label: "License",
-      icon: KeyRound,
-      active: location.pathname === "/checklist/dashboard/license",
-      showFor: ["admin", "user"],
-      permission: "license"
-    },
-    {
-      href: "/checklist/dashboard/traning-video",
-      label: "Training Video",
-      icon: Video,
-      active: location.pathname === "/checklist/dashboard/traning-video",
-      showFor: ["admin", "user"],
-      permission: "training"
-    },
+    // {
+    //   href: "/checklist/dashboard/license",
+    //   label: "License",
+    //   icon: KeyRound,
+    //   active: location.pathname === "/checklist/dashboard/license",
+    //   showFor: ["admin", "user"],
+    //   permission: "license"
+    // },
+    // {
+    //   href: "/checklist/dashboard/traning-video",
+    //   label: "Training Video",
+    //   icon: Video,
+    //   active: location.pathname === "/checklist/dashboard/traning-video",
+    //   showFor: ["admin", "user"],
+    //   permission: "training"
+    // },
   ]
 
   const getAccessibleDepartments = () => {
@@ -225,7 +225,7 @@ export default function AdminLayout({ children }) {
       {/* Main content */}
       <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
         {/* Module toolbar (same height in every module) */}
-        <ModuleToolbar title="Checklist" onMenuClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} />
+        <ModuleToolbar mobileOnly title="Checklist" onMenuClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} />
 
         <main className={`${MODULE_MAIN_CLASS} relative`}>
           {children}

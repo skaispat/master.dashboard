@@ -1052,7 +1052,7 @@ export default function AssignTask() {
             <div className="max-w-6xl mx-auto py-6 px-4">
                 <div className="mb-4 flex items-center justify-between">
                     <div>
-                        <h1 className="text-2xl font-bold tracking-tight text-gray-900">Assign New Task</h1>
+                        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">Assign New Task</h1>
                         <p className="text-sm text-gray-600">Delegating tasks made simple.</p>
                     </div>
                 </div>

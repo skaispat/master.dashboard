@@ -140,7 +140,7 @@ export const TrainingRecordsPage: React.FC = () => {
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <GraduationCap size={24} color="var(--brand-primary)" />
-          <h2 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-primary)', margin: 0 }}>
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">
             Safety Trainings
           </h2>
         </div>

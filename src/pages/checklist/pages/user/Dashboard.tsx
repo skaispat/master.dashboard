@@ -230,11 +230,11 @@ const UserDashboard = () => {
 
     return (
         <AdminLayout>
-            <div className="space-y-6 md:space-y-8 p-3 md:p-0 animate-in fade-in duration-500">
+            <div className="space-y-6 animate-in fade-in duration-500">
                 {/* Header Section */}
                 <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center border-b border-gray-100 pb-4 md:pb-6">
                     <div className="space-y-1">
-                        <h1 className="text-2xl font-bold tracking-tight text-gray-900">
+                        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">
                             My Dashboard
                         </h1>
                         <p className="text-sm text-gray-500">

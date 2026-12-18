@@ -343,7 +343,7 @@ export default function UserTasks() {
         {/* Header Section */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-gray-900">My Tasks</h1>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">My Tasks</h1>
             <p className="text-gray-500 mt-1">
               <span className="font-semibold text-[#991B1B]">{user?.full_name || "User"}</span>.
               You have <span className="font-bold">{filteredTasks.filter(t => t.status !== 'Yes' && t.status !== 'pending_approval').length}</span> pending tasks.

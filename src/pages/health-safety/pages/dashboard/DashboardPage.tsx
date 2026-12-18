@@ -124,7 +124,7 @@ export const DashboardPage: React.FC = () => {
           }}
         >
           <div>
-            <h2 style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--text-primary)', margin: 0 }}>
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">
               Health & Safety Dashboard
             </h2>
           </div>
@@ -323,7 +323,7 @@ export const DashboardPage: React.FC = () => {
     <div className="page-wrapper">
       {/* Employee Welcome */}
       <div style={{ marginBottom: '20px' }}>
-        <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0 }}>Employee Safety Portal</h2>
+        <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">Employee Safety Portal</h2>
       </div>
 
       {/* Employee KPI Cards */}

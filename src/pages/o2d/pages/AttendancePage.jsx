@@ -250,7 +250,7 @@ export const AttendancePage = () => {
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight">Attendance</h1>
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">Attendance</h1>
               {!isAdminView && (
                 todayStatus.isPunchedIn ? (
                   <span className="flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">

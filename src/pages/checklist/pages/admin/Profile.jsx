@@ -85,7 +85,7 @@ export default function Profile() {
             <div className="max-w-4xl mx-auto space-y-6 md:space-y-8 p-3 md:p-8 animate-in fade-in duration-500">
                 {/* Header */}
                 <div className="flex flex-col gap-1">
-                    <h1 className="text-2xl font-bold text-gray-900 tracking-tight">My Profile</h1>
+                    <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">My Profile</h1>
                     <p className="text-gray-500">Manage your personal information</p>
                 </div>
 

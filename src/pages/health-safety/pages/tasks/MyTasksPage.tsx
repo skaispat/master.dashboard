@@ -271,7 +271,7 @@ export const MyTasksPage: React.FC = () => {
       >
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <h2 style={{ fontSize: '1.4rem', fontWeight: 800 }}>
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">
               My Task
             </h2>
           </div>

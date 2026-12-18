@@ -15,6 +15,7 @@ export const MODULES = [
   { key: 'documents', name: 'Documents', href: '/documents' },
   { key: 'o2d', name: 'O2D', href: '/o2d' },
   { key: 'health-safety', name: 'Health & Safety', href: '/health-safety' },
+  { key: 'billet', name: 'Billet Tracker', href: '/billet' },
 ];
 
 export const isAdminRole = (user) => String(user?.role || '').toLowerCase() === 'admin';

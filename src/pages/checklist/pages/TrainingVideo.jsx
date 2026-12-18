@@ -48,7 +48,7 @@ const HelpVideo = () => {
                                 <Video className="h-6 w-6 text-primary" />
                             </div>
                             <div>
-                                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+                                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">
                                     Help Video
                                 </h1>
                                 <p className="text-muted-foreground mt-1">

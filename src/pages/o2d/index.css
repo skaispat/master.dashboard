@@ -5,8 +5,6 @@
  * and the page-wide body / #root / scrollbar styles are scoped to the `.o2d-root` wrapper
  * so they only apply inside the O2D module.
  */
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800;900&display=swap');
-
 .o2d-root {
   --brand-sarthak: #a81b1e;
   --brand-jsw: #2563eb;
@@ -14,7 +12,7 @@
 
   background-color: #f8fafc;
   color: #0f172a;
-  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
 /* O2D screens use min-h-screen; inside the master layout "screen" = the module area below the master navbar */

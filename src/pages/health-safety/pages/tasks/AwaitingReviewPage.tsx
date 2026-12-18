@@ -25,7 +25,7 @@ export const AwaitingReviewPage: React.FC = () => {
       <div style={{ marginBottom: '24px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Clock size={24} color="#f59e0b" />
-          <h2 style={{ fontSize: '1.5rem', fontWeight: 800 }}>Tasks Pending Safety Officer / Admin Verification</h2>
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">Tasks Pending Safety Officer / Admin Verification</h2>
         </div>
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginTop: '2px' }}>
           Employees have executed corrective actions and submitted photographic evidence for Safety Officer or Admin verification.

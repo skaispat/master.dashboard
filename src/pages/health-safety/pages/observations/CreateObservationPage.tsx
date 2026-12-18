@@ -225,7 +225,7 @@ export const CreateObservationPage: React.FC = () => {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '24px' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <h2 style={{ fontSize: '1.6rem', fontWeight: 800, margin: 0 }}>
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">
               Create Observation
             </h2>
           </div>

@@ -69,7 +69,7 @@ export const NotificationsPage: React.FC = () => {
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Bell size={22} color="var(--brand-primary)" />
-          <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0 }}>Notification Center</h2>
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">Notification Center</h2>
         </div>
 
         {unreadCount > 0 && (

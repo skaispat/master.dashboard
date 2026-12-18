@@ -234,7 +234,7 @@ export const DailySalesVisitPage = () => {
       {/* Header */}
       <div className="flex items-start sm:items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-lg sm:text-2xl font-extrabold text-slate-900 tracking-tight leading-tight">Daily Sales Visit</h1>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">Daily Sales Visit</h1>
           <p className="text-xs text-slate-500 font-medium mt-0.5">
             {isAdminView ? 'Dealer, distributor and site visits.' : `Your visits, day by day (${userName})`}
           </p>

@@ -12,13 +12,13 @@ const AVAILABLE_PAGES = [
     { id: 'admin_approval', label: 'Admin Approval' },
     { id: 'observations', label: 'Observations' },
     { id: 'delegated_tasks', label: 'Delegated Tasks' },
-    { id: 'mill_gate_pass', label: 'Mill Gate Pass' },
+    // { id: 'mill_gate_pass', label: 'Mill Gate Pass' },
     { id: 'housekeeping_fine', label: 'Housekeeping Fine' },
     { id: 'data_pages', label: 'Department / Data Pages' },
-    { id: 'profile', label: 'My Profile' },
+    // { id: 'profile', label: 'My Profile' },
     { id: 'settings', label: 'Settings' },
-    { id: 'license', label: 'License' },
-    { id: 'training', label: 'Training Video' }
+    // { id: 'license', label: 'License' },
+    // { id: 'training', label: 'Training Video' }
 ]
 
 export default function Settings() {
@@ -467,7 +467,7 @@ export default function Settings() {
                                                                     {DATA_DEPARTMENTS.map((dept) => {
                                                                         const userPrimaryDept = departments.find(d => d.dept_id.toString() === formData.dept_id?.toString());
                                                                         const isPrimary = userPrimaryDept && (dept.name.toLowerCase().includes(userPrimaryDept.dept_name.toLowerCase()) || userPrimaryDept.dept_name.toLowerCase().includes(dept.name.toLowerCase()));
-                                                                        
+
                                                                         return (
                                                                             <label key={dept.id} className={`flex items-center gap-2 py-1 transition-colors ${isPrimary ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:text-[#991B1B]'}`}>
                                                                                 <input

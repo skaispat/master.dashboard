@@ -343,7 +343,7 @@ export const AdminDashboard = () => {
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-white p-5 border border-slate-200/80 shadow-xs">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">
               {isASM
                 ? 'ASM Sales '
                 : isManager

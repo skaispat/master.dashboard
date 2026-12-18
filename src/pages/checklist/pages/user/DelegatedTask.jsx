@@ -479,7 +479,7 @@ export default function DelegatedTask() {
                             <Share2 className="h-6 w-6 text-[#991B1B]" />
                         </div>
                         <div>
-                            <h1 className="text-2xl font-bold tracking-tight text-gray-900">Delegated Tasks</h1>
+                            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">Delegated Tasks</h1>
                             <p className="text-sm text-gray-500 mt-1">One-time tasks assigned to or by you.</p>
                         </div>
                     </div>

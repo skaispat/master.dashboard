@@ -8,7 +8,7 @@ import { isSuperAdminUser } from '../o2d/data/pageAccess';
 import { ModuleShell, ModuleToolbar, MODULE_MAIN_CLASS } from '../../components/ModuleLayout';
 
 /**
- * Super Admin-only page: which of the 4 systems (Checklist / Documents / O2D / Health & Safety)
+ * Super Admin-only page: which of the 5 systems (Checklist / Documents / O2D / Health & Safety / Billet Tracker)
  * each user can open, stored in users.system_access ({ systems: [...], showOnlyAssigned }).
  * Only the O2D "Super Admin" position can open this page and grant access - not even a plain
  * admin can change it for themselves or anyone else. An admin row's "Full Access" switch is the

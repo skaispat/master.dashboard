@@ -1,24 +1,33 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import Sidebar from './Sidebar';
-import { ModuleShell, ModuleToolbar, MODULE_MAIN_CLASS, MODULE_DRAWER_WIDTH } from '../../../components/ModuleLayout';
+import { ModuleShell, ModuleToolbar, MODULE_MAIN_CLASS, MODULE_DRAWER_WIDTH, MODULE_BACKDROP } from '../../../components/ModuleLayout';
 
 const Layout: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  // Mobile drawer: close with Escape
+  useEffect(() => {
+    if (!sidebarOpen) return undefined;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSidebarOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [sidebarOpen]);
 
   return (
     <ModuleShell className="font-sans">
       {/* Mobile sidebar backdrop */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-[500] bg-black/40 backdrop-blur-sm md:hidden transition-opacity"
+          className={`absolute inset-0 z-[500] ${MODULE_BACKDROP} md:hidden`}
           onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
         />
       )}
 
       {/* Sidebar - Desktop and Mobile */}
       <div className={`
-        fixed top-0 left-0 bottom-0 z-[510] ${MODULE_DRAWER_WIDTH} shrink-0 transform bg-white transition-transform duration-300 ease-in-out md:static md:max-w-none md:translate-x-0 md:w-64 md:z-0
+        absolute top-0 left-0 bottom-0 z-[510] ${MODULE_DRAWER_WIDTH} shrink-0 transform bg-white transition-transform duration-300 ease-in-out md:static md:max-w-none md:translate-x-0 md:w-56 md:z-0 md:shadow-none
         ${sidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'}
       `}>
         <Sidebar onClose={() => setSidebarOpen(false)} />
@@ -27,7 +36,7 @@ const Layout: React.FC = () => {
       {/* Main content container */}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         {/* Module toolbar (same height in every module) */}
-        <ModuleToolbar title="Documents" onMenuClick={() => setSidebarOpen(true)} />
+        <ModuleToolbar mobileOnly title="Documents" onMenuClick={() => setSidebarOpen(true)} />
 
         {/* Main Content Area */}
         <main className={`${MODULE_MAIN_CLASS} bg-gray-50`}>

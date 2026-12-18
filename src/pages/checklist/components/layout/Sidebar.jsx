@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react"
 import { Link, useLocation } from "react-router-dom"
 import { ChevronDown, ChevronRight } from 'lucide-react'
-import { MODULE_SIDEBAR_WIDTH, MODULE_DRAWER_WIDTH, MODULE_NAV_SCROLL } from '../../../../components/ModuleLayout'
+import { MODULE_SIDEBAR_WIDTH, MODULE_DRAWER_WIDTH, MODULE_NAV_SCROLL, MODULE_NAV_ICON, MODULE_NAV_SUBLIST, moduleNavIconTone, moduleNavItem, moduleNavSubItem } from '../../../../components/ModuleLayout'
 
 export default function Sidebar({
     routes,
@@ -61,35 +61,29 @@ export default function Sidebar({
 
         return (
             <aside className={`hidden ${MODULE_SIDEBAR_WIDTH} flex-shrink-0 border-r border-gray-100 bg-white md:flex md:flex-col h-full`}>
-                <nav className={`${MODULE_NAV_SCROLL} px-4 pt-4 scrollbar-hide`}>
-                    <ul className="space-y-1.5">
+                <nav className={`${MODULE_NAV_SCROLL} px-3 pt-3 scrollbar-hide`}>
+                    <ul className="space-y-0.5">
                         {routes.map((route) => (
                             <li key={route.label}>
                                 {route.submenu ? (
                                     <div>
                                         <button
                                             onClick={() => setIsDataSubmenuOpen(!isDataSubmenuOpen)}
-                                            className={`flex w-full items-center gap-3 px-4 py-2.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-all duration-200 ${route.active
-                                                ? "bg-red-600 text-white shadow-md"
-                                                : "text-gray-600 hover:text-red-600 hover:bg-red-50"
-                                                }`}
+                                            className={moduleNavItem(route.active) + " justify-between"}
                                         >
                                             <div className="flex items-center gap-3">
-                                                <route.icon className={`h-5 w-5 ${route.active ? "text-white" : "text-gray-500 group-hover:text-red-600"}`} />
+                                                <route.icon className={`${MODULE_NAV_ICON} ${moduleNavIconTone(route.label)}`} />
                                                 {route.label}
                                             </div>
                                             {isDataSubmenuOpen ? <ChevronDown className="h-4 w-4 opacity-50" /> : <ChevronRight className="h-4 w-4 opacity-50" />}
                                         </button>
                                         {isDataSubmenuOpen && (
-                                            <ul className="mt-2 ml-4 space-y-1.5 pl-4 border-l-2 border-red-50">
+                                            <ul className={MODULE_NAV_SUBLIST}>
                                                 {visibleDepartments.map((category) => (
                                                     <li key={category.id}>
                                                         <Link
                                                             to={category.link || `/checklist/dashboard/data/${category.id}`}
-                                                            className={`flex items-center gap-3 rounded-lg px-4 py-2 text-xs font-bold uppercase tracking-wider transition-colors ${location.pathname === (category.link || `/checklist/dashboard/data/${category.id}`)
-                                                                ? "text-red-700 bg-red-50"
-                                                                : "text-gray-500 hover:text-red-600 hover:bg-red-50/50"
-                                                                }`}
+                                                            className={moduleNavSubItem(location.pathname === (category.link || `/checklist/dashboard/data/${category.id}`))}
                                                         >
                                                             {category.name}
                                                         </Link>
@@ -101,12 +95,9 @@ export default function Sidebar({
                                 ) : (
                                     <Link
                                         to={route.href}
-                                        className={`flex items-center gap-3 rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wider transition-all duration-200 ${route.active
-                                            ? "bg-red-600 text-white shadow-md shadow-red-900/10"
-                                            : "text-gray-600 hover:text-red-600 hover:bg-red-50"
-                                            }`}
+                                        className={moduleNavItem(route.active)}
                                     >
-                                        <route.icon className={`h-5 w-5 ${route.active ? "text-white" : "text-gray-500"}`} />
+                                        <route.icon className={`${MODULE_NAV_ICON} ${moduleNavIconTone(route.label)}`} />
                                         {route.label}
                                     </Link>
                                 )}
@@ -125,37 +116,31 @@ export default function Sidebar({
         return (
             isMobileMenuOpen && (
                 <div className="fixed inset-0 z-[500] md:hidden">
-                    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setIsMobileMenuOpen(false)}></div>
+                    <div className="fixed inset-0 bg-black/40" onClick={() => setIsMobileMenuOpen(false)}></div>
                     <div className={`fixed inset-y-0 left-0 ${MODULE_DRAWER_WIDTH} h-full flex flex-col bg-white shadow-2xl border-r border-gray-100`}>
-                        <nav className={`${MODULE_NAV_SCROLL} px-4 pt-4`}>
-                            <ul className="space-y-1.5">
+                        <nav className={`${MODULE_NAV_SCROLL} px-3 pt-3`}>
+                            <ul className="space-y-0.5">
                                 {routes.map((route) => (
                                     <li key={route.label}>
                                         {route.submenu ? (
                                             <div>
                                                 <button
                                                     onClick={() => setIsDataSubmenuOpen(!isDataSubmenuOpen)}
-                                                    className={`flex w-full items-center justify-between gap-3 rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wider transition-all ${route.active
-                                                        ? "bg-red-600 text-white shadow-lg shadow-red-900/20"
-                                                        : "text-gray-600 hover:text-red-600 hover:bg-red-50"
-                                                        }`}
+                                                    className={moduleNavItem(route.active) + " justify-between"}
                                                 >
                                                     <div className="flex items-center gap-3">
-                                                        <route.icon className={`h-5 w-5 ${route.active ? "text-white" : ""}`} />
+                                                        <route.icon className={`${MODULE_NAV_ICON} ${moduleNavIconTone(route.label)}`} />
                                                         {route.label}
                                                     </div>
                                                     {isDataSubmenuOpen ? <ChevronDown className="h-4 w-4 opacity-50" /> : <ChevronRight className="h-4 w-4 opacity-50" />}
                                                 </button>
                                                 {isDataSubmenuOpen && (
-                                                    <ul className="mt-2 ml-4 space-y-1.5 border-l-2 border-red-50 pl-4">
+                                                    <ul className={MODULE_NAV_SUBLIST}>
                                                         {visibleDepartments.map((category) => (
                                                             <li key={category.id}>
                                                                 <Link
                                                                     to={category.link || `/checklist/dashboard/data/${category.id}`}
-                                                                    className={`flex items-center gap-3 rounded-lg px-4 py-2 text-xs font-bold uppercase tracking-wider transition-colors ${location.pathname === (category.link || `/checklist/dashboard/data/${category.id}`)
-                                                                        ? "text-red-600 bg-red-50"
-                                                                        : "text-gray-500 hover:text-red-600 hover:bg-red-50/50"
-                                                                        }`}
+                                                                    className={moduleNavSubItem(location.pathname === (category.link || `/checklist/dashboard/data/${category.id}`))}
                                                                     onClick={() => setIsMobileMenuOpen(false)}
                                                                 >
                                                                     {category.name}
@@ -168,13 +153,10 @@ export default function Sidebar({
                                         ) : (
                                             <Link
                                                 to={route.href}
-                                                className={`flex items-center gap-3 rounded-lg px-4 py-2.5 text-xs font-bold uppercase tracking-wider transition-all ${route.active
-                                                    ? "bg-red-600 text-white shadow-lg shadow-red-900/20"
-                                                    : "text-gray-600 hover:text-red-600 hover:bg-red-50"
-                                                    }`}
+                                                className={moduleNavItem(route.active)}
                                                 onClick={() => setIsMobileMenuOpen(false)}
                                             >
-                                                <route.icon className={`h-5 w-5 ${route.active ? "text-white" : ""}`} />
+                                                <route.icon className={`${MODULE_NAV_ICON} ${moduleNavIconTone(route.label)}`} />
                                                 {route.label}
                                             </Link>
                                         )}

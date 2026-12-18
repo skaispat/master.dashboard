@@ -181,7 +181,7 @@ export const AllTasksPage: React.FC = () => {
   return (
     <div className="page-wrapper">
       <div style={{ marginBottom: '16px' }}>
-        <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0 }}>All Safety Tasks & Work Orders</h2>
+        <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">All Safety Tasks & Work Orders</h2>
       </div>
 
       {/* Stage Filter Tabs with Row Counts */}

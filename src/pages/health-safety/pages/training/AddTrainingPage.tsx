@@ -138,7 +138,7 @@ export const AddTrainingPage: React.FC = () => {
       </button>
 
       <div style={{ marginBottom: '20px' }}>
-        <h2 style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+        <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">
           Add Training Details
         </h2>
       </div>

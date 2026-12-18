@@ -92,7 +92,7 @@ const Settings = () => {
     <div className="space-y-4 pb-12">
         {/* Compact Header */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 bg-white p-3 rounded-xl shadow-input">
-            <h1 className="text-xl font-bold text-gray-900 px-1">Settings</h1>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">Settings</h1>
 
             {/* Compact Tabs */}
             <div className="flex bg-gray-50 p-1 rounded-lg w-full md:w-auto border border-gray-100">

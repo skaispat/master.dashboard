@@ -20,7 +20,7 @@ export const ProfilePage: React.FC = () => {
   return (
     <div className="page-wrapper">
       <div style={{ marginBottom: '24px' }}>
-        <h2 style={{ fontSize: '1.5rem', fontWeight: 800 }}>User Profile & Environment</h2>
+        <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">User Profile & Environment</h2>
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginTop: '2px' }}>
           Authenticated employee profile, access credentials, and database connectivity.
         </p>

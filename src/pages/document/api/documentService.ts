@@ -39,6 +39,26 @@ export interface ComplianceDocument {
 
 export type DocumentType = 'calibration_certificate' | 'project_approval' | 'company_documents' | 'compliance_documents' | 'subscription';
 
+export type DocumentCategory = 'company' | 'calibration' | 'project' | 'compliance';
+
+export interface RecentRenewal {
+  key: string;
+  category: DocumentCategory;
+  docId: string;
+  name: string;
+  renewedOn: string | null; // when the renewal was logged
+  nextDue: string | null; // next renewal date set by that renewal (null = not renewable again)
+  file: string | null;
+}
+
+// Renewal history table per document category (written by the Renewals pages)
+const RENEWAL_HISTORY_TABLES: { table: string; category: DocumentCategory }[] = [
+  { table: 'renew_company_doc', category: 'company' },
+  { table: 'renew_calibration_certi', category: 'calibration' },
+  { table: 'renew_project', category: 'project' },
+  { table: 'renew_compliance_doc', category: 'compliance' },
+];
+
 export const documentService = {
   async getAll(type: DocumentType): Promise<any[]> {
     const { data, error } = await supabase
@@ -100,6 +120,39 @@ export const documentService = {
       return [];
     }
     return data || [];
+  },
+
+  // Latest renewals across all document categories, newest first. One category failing (missing table,
+  // permissions) never hides the others.
+  async getRecentRenewals(limit = 8): Promise<RecentRenewal[]> {
+    const results = await Promise.allSettled(
+      RENEWAL_HISTORY_TABLES.map(async ({ table, category }) => {
+        const { data, error } = await supabase
+          .from(table)
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(limit);
+        if (error) throw error;
+        return (data || []).map((r: any): RecentRenewal => ({
+          key: `${table}:${r.id ?? r.id_no ?? r.doc_id}:${r.created_at}`,
+          category,
+          docId: String(r.doc_id ?? ''),
+          name: r.document_name || r.instrument_name || '',
+          renewedOn: r.created_at || null,
+          nextDue: r.renewable_date || null,
+          file: r.document_view || null,
+        }));
+      })
+    );
+
+    const rows: RecentRenewal[] = [];
+    for (const result of results) {
+      if (result.status === 'fulfilled') rows.push(...result.value);
+      else console.error('Could not load renewal history:', result.reason);
+    }
+    return rows
+      .sort((a, b) => (Date.parse(b.renewedOn || '') || 0) - (Date.parse(a.renewedOn || '') || 0))
+      .slice(0, limit);
   },
 
   async delete(type: DocumentType, id_no: string): Promise<boolean> {

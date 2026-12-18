@@ -223,7 +223,7 @@ export const ReportsPage: React.FC = () => {
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <BarChart3 size={24} color="var(--brand-primary)" />
-          <h2 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0 }}>Safety & Audit Reports</h2>
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">Safety & Audit Reports</h2>
         </div>
 
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>

@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Menu, X, ArrowRight, LogOut, User, ShieldCheck, ShieldUser, ClipboardCheck, FileText, Truck, HardHat, LayoutGrid } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Menu, X, ArrowRight, LogOut, User, ShieldCheck, ShieldUser, ClipboardCheck, FileText, Truck, HardHat, Factory, LayoutGrid, ChevronDown } from 'lucide-react';
 
 // Mobile menu icons per module (same icon size as the module sidebars)
 const MODULE_ICONS = {
@@ -7,6 +7,7 @@ const MODULE_ICONS = {
   '/documents': FileText,
   '/o2d': Truck,
   '/health-safety': HardHat,
+  '/billet': Factory,
 };
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../Auth/AuthContext';
@@ -14,6 +15,93 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import LoginPage from '../Auth/LoginPage';
 import { accessibleModules, roleLabel } from '../Auth/moduleAccess';
 import { isSuperAdminUser } from '../pages/o2d/data/pageAccess';
+
+// Name + position/role button that opens a popup menu: My Profile, System Access (Super Admin), Logout
+const UserMenu = ({ user, solid, isActive, onLogout }) => {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+
+  // Close on outside click and Escape (menu links close it themselves)
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const fullName = user?.fullName || user?.full_name || user?.username || 'User';
+  const designation = String(user?.position || user?.role || '').trim();
+  const initials = fullName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || 'U';
+
+  const itemClass = (active) =>
+    `flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-semibold transition-colors ${active ? 'bg-red-50 text-red-700' : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'}`;
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className={`flex items-center gap-3 rounded-xl py-1.5 pl-1.5 pr-2.5 transition-colors ${solid ? 'hover:bg-gray-50' : 'hover:bg-white/20'} ${open ? (solid ? 'bg-gray-50' : 'bg-white/20') : ''}`}
+      >
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-red-600 text-xs font-bold text-white shadow-sm">
+          {initials}
+        </span>
+        <span className="max-w-[170px] text-left leading-tight">
+          <span className={`block truncate text-[13px] font-bold ${solid ? 'text-gray-900' : 'text-red-700'}`}>{fullName}</span>
+          {designation && (
+            <span className={`block truncate text-[11px] font-medium ${solid ? 'text-gray-500' : 'text-red-600'}`} title={designation}>{designation}</span>
+          )}
+        </span>
+        <ChevronDown size={16} className={`shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''} ${solid ? 'text-gray-400' : 'text-red-600'}`} />
+      </button>
+
+      {open && (
+        <div
+          role="menu"
+          className="absolute right-0 top-full z-[1001] mt-2 w-64 origin-top-right overflow-hidden rounded-xl border border-gray-100 bg-white shadow-xl ring-1 ring-black/5"
+        >
+          <div className="flex items-center gap-3 border-b border-gray-100 bg-gray-50/70 px-4 py-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-600 text-sm font-bold text-white">{initials}</span>
+            <div className="min-w-0 leading-tight">
+              <p className="truncate text-sm font-bold text-gray-900">{fullName}</p>
+              {designation && <p className="truncate text-xs text-gray-500">{designation}</p>}
+            </div>
+          </div>
+          <div className="p-1.5">
+            <Link to="/profile" role="menuitem" onClick={() => setOpen(false)} className={itemClass(isActive('/profile'))}>
+              <User size={17} className={isActive('/profile') ? 'text-red-600' : 'text-gray-400'} />
+              My Profile
+            </Link>
+            {isSuperAdminUser(user) && (
+              <Link to="/system-access" role="menuitem" onClick={() => setOpen(false)} className={itemClass(isActive('/system-access'))}>
+                <ShieldCheck size={17} className={isActive('/system-access') ? 'text-red-600' : 'text-gray-400'} />
+                System Access
+              </Link>
+            )}
+          </div>
+          <div className="border-t border-gray-100 p-1.5">
+            <button
+              type="button"
+              role="menuitem"
+              onClick={onLogout}
+              className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-semibold text-red-600 transition-colors hover:bg-red-50"
+            >
+              <LogOut size={17} />
+              Logout
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
 
 const Navbar = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -101,15 +189,15 @@ const Navbar = () => {
             </Link>
 
             {/* Desktop Menu */}
-            <div className="hidden lg:flex items-center gap-10">
-              <div className="flex items-center gap-8">
+            <div className="hidden lg:flex items-center gap-6 xl:gap-10">
+              <div className="flex items-center gap-5 xl:gap-8">
                 {navLinks.map((link) => {
                   const active = isActive(link.href);
                   return link.href.startsWith('#') ? (
                     <a
                       key={link.name}
                       href={link.href}
-                      className={`text-[14px] font-black uppercase tracking-[0.2em] transition-all relative group hover:text-red-600 ${active ? 'text-red-600' : (scrolled || !isLandingPage) ? 'text-gray-900' : 'text-red-600'
+                      className={`text-[12px] xl:text-[14px] font-black uppercase tracking-[0.12em] xl:tracking-[0.2em] whitespace-nowrap transition-all relative group hover:text-red-600 ${active ? 'text-red-600' : (scrolled || !isLandingPage) ? 'text-gray-900' : 'text-red-600'
                         }`}
                     >
                       {link.name}
@@ -119,7 +207,7 @@ const Navbar = () => {
                     <Link
                       key={link.name}
                       to={link.href}
-                      className={`text-[14px] font-black uppercase tracking-[0.2em] transition-all relative group hover:text-red-600 ${active ? 'text-red-600' : (scrolled || !isLandingPage) ? 'text-gray-900' : 'text-red-600'
+                      className={`text-[12px] xl:text-[14px] font-black uppercase tracking-[0.12em] xl:tracking-[0.2em] whitespace-nowrap transition-all relative group hover:text-red-600 ${active ? 'text-red-600' : (scrolled || !isLandingPage) ? 'text-gray-900' : 'text-red-600'
                         }`}
                     >
                       {link.name}
@@ -132,37 +220,12 @@ const Navbar = () => {
               <div className="flex items-center gap-4">
                 {user ? (
                   <>
-                    {/* Name + role: opens the profile page */}
-                    <Link to="/profile" title="My Profile" className="group text-right leading-tight max-w-[180px]">
-                      <p className={`text-[12px] font-bold uppercase tracking-wider truncate group-hover:text-red-600 ${isActive('/profile') ? 'text-red-600' : (scrolled || !isLandingPage) ? 'text-gray-400' : 'text-red-600'
-                        }`}>
-                        {user?.fullName || user?.username}
-                      </p>
-                      {userRoleLabel && (
-                        <p className="text-[10px] font-black uppercase tracking-wider text-red-600 truncate" title={userRoleLabel}>
-                          {userRoleLabel}
-                        </p>
-                      )}
-                    </Link>
-                    {isSuperAdminUser(user) && (
-                      <Link
-                        to="/system-access"
-                        title="System Access"
-                        className={`p-2.5 rounded-full transition-all active:scale-95 ${isActive('/system-access')
-                          ? 'bg-red-600 text-white shadow-lg shadow-red-900/20'
-                          : (scrolled || !isLandingPage) ? 'bg-gray-50 text-gray-500 hover:text-red-600 hover:bg-red-50' : 'bg-white/20 text-white hover:bg-white/30'
-                          }`}
-                      >
-                        <ShieldCheck size={16} />
-                      </Link>
-                    )}
-                    <button
-                      onClick={handleLogout}
-                      className="bg-red-600 text-white p-2.5 rounded-full hover:bg-black transition-all shadow-lg shadow-red-900/20 active:scale-95"
-                      title="Logout"
-                    >
-                      <LogOut size={16} />
-                    </button>
+                    <UserMenu
+                      user={user}
+                      solid={scrolled || !isLandingPage}
+                      isActive={isActive}
+                      onLogout={handleLogout}
+                    />
                   </>
                 ) : (
                   <div className="relative group/tooltip">

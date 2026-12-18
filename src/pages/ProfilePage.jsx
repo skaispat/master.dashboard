@@ -8,6 +8,8 @@ import { useAuth } from '../Auth/AuthContext';
 import { accessibleModules, isAdminRole } from '../Auth/moduleAccess';
 import { supabase } from './document/lib/supabase';
 import { APP_PAGES, normalizePageAccess, isSuperAdminUser } from './o2d/data/pageAccess';
+import { PAGE_ACCESS as BILLET_PAGES } from './billet/lib/pages';
+import { isManager as isBilletManager, accessList as billetAccessList } from './billet/lib/auth';
 import { ModuleShell, ModuleToolbar, MODULE_MAIN_CLASS } from '../components/ModuleLayout';
 
 /**
@@ -21,6 +23,7 @@ const MODULE_ICONS = {
   documents: FileText,
   o2d: Truck,
   'health-safety': HardHat,
+  billet: Factory,
 };
 
 const tokensOf = (value) =>
@@ -122,6 +125,12 @@ const ProfilePage = () => {
     return APP_PAGES.filter((p) => access[p.id]).map((p) => ({ label: p.label, level: access[p.id] }));
   }, [user]);
 
+  const billetPages = useMemo(() => {
+    if (!user) return [];
+    const keys = isBilletManager(user) ? BILLET_PAGES.map((p) => p.key) : billetAccessList(user);
+    return BILLET_PAGES.filter((p) => keys.includes(p.key)).map((p) => p.label);
+  }, [user]);
+
   if (!user) return null;
 
   const isActive = String(user.status || '').toLowerCase() === 'active';
@@ -211,7 +220,7 @@ const ProfilePage = () => {
               </Card>
 
               {/* Access (groups with no permissions are not shown; card hidden when there are none) */}
-              {(checklistPermissions.length > 0 || isSuperAdmin || o2dPages.length > 0) && (
+              {(checklistPermissions.length > 0 || isSuperAdmin || o2dPages.length > 0 || billetPages.length > 0) && (
                 <Card title="Access & Permissions" icon={KeyRound}>
                   <div className="space-y-4">
                     {checklistPermissions.length > 0 && (
@@ -239,6 +248,17 @@ const ProfilePage = () => {
                             ))}
                           </div>
                         )}
+                      </div>
+                    )}
+
+                    {billetPages.length > 0 && (
+                      <div>
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-2">Billet Tracker Pages (billet_page_access)</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {billetPages.map((label) => (
+                            <Chip key={label} tone="gray">{label}</Chip>
+                          ))}
+                        </div>
                       </div>
                     )}
                   </div>

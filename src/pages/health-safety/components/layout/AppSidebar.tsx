@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { canManageFines } from '../../utils/access';
 import { hsPath } from '../../routes';
+import { moduleNavIconTone } from '../../../../components/ModuleLayout';
 
 interface AppSidebarProps {
   isOpen: boolean;
@@ -47,7 +48,6 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ isOpen, onClose }) => {
             position: 'fixed',
             inset: 0,
             background: 'rgba(15, 23, 42, 0.45)',
-            backdropFilter: 'blur(4px)',
             zIndex: 290,
           }}
           className="mobile-backdrop"
@@ -91,7 +91,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ isOpen, onClose }) => {
         {/* Navigation Links */}
         <div className="sidebar-nav-container">
           <NavLink to={hsPath('/')} end className={navLinkClass} onClick={onClose}>
-            <LayoutDashboard size={18} />
+            <LayoutDashboard size={20} className={moduleNavIconTone('Dashboard')} />
             <span>Dashboard</span>
           </NavLink>
 
@@ -100,31 +100,31 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ isOpen, onClose }) => {
             <>
               {/* 1. Create Observation Page */}
               <NavLink to={hsPath('/observations/create')} className={navLinkClass} onClick={onClose}>
-                <PlusCircle size={18} color="var(--brand-primary)" />
-                <span style={{ fontWeight: 700 }}>Create Observation</span>
+                <PlusCircle size={20} className={moduleNavIconTone('Create Observation')} />
+                <span>Create Observation</span>
               </NavLink>
 
               {/* 2. All Observations & Tasks */}
               <NavLink to={hsPath('/observations')} className={navLinkClass} onClick={onClose}>
-                <Eye size={18} />
+                <Eye size={20} className={moduleNavIconTone('Observations & Tasks')} />
                 <span>Observations & Tasks</span>
               </NavLink>
 
               {/* 3. My Task */}
               <NavLink to={hsPath('/my-tasks')} className={navLinkClass} onClick={onClose}>
-                <Clock size={18} />
+                <Clock size={20} className={moduleNavIconTone('My Task')} />
                 <span>My Task</span>
               </NavLink>
 
               {/* 4. Safety Training Records */}
               <NavLink to={hsPath('/training')} className={navLinkClass} onClick={onClose}>
-                <GraduationCap size={18} color="#0284c7" />
+                <GraduationCap size={20} className={moduleNavIconTone('Safety Training')} />
                 <span>Safety Training</span>
               </NavLink>
 
               {/* 5. Reports & Audits */}
               <NavLink to={hsPath('/reports')} className={navLinkClass} onClick={onClose}>
-                <BarChart3 size={18} />
+                <BarChart3 size={20} className={moduleNavIconTone('Reports & Audits')} />
                 <span>Reports & Audits</span>
               </NavLink>
             </>
@@ -132,7 +132,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ isOpen, onClose }) => {
             /* ================= EMPLOYEE NAVIGATION ================= */
             <>
               <NavLink to={hsPath('/my-tasks')} end className={navLinkClass} onClick={onClose}>
-                <CheckSquare size={18} />
+                <CheckSquare size={20} className={moduleNavIconTone('My Task')} />
                 <span>My Task</span>
               </NavLink>
             </>
@@ -141,7 +141,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ isOpen, onClose }) => {
           {/* Fine (Penalty) - Health & Safety / Super Admin */}
           {canManageFines(currentUser) && (
             <NavLink to={hsPath('/fines')} className={navLinkClass} onClick={onClose}>
-              <Gavel size={18} color="#b91c1c" />
+              <Gavel size={20} className={moduleNavIconTone('Fine (Penalty)')} />
               <span>Fine (Penalty)</span>
             </NavLink>
           )}
@@ -149,13 +149,13 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ isOpen, onClose }) => {
           {/* PPE Issue - Health & Safety / Super Admin */}
           {canManageFines(currentUser) && (
             <NavLink to={hsPath('/ppe')} className={navLinkClass} onClick={onClose}>
-              <HardHat size={18} color="#d97706" />
+              <HardHat size={20} className={moduleNavIconTone('PPE Issue')} />
               <span>PPE Issue</span>
             </NavLink>
           )}
 
           <NavLink to={hsPath('/notifications')} className={navLinkClass} onClick={onClose}>
-            <Bell size={18} />
+            <Bell size={20} className={moduleNavIconTone('Notification Center')} />
             <span>Notification Center</span>
           </NavLink>
         </div>

@@ -154,6 +154,16 @@ export const AuthProvider = ({ children }) => {
     };
   }, [applyUser, logout]);
 
+  // Re-read the signed-in user's row (e.g. after their own page access changed in a module)
+  const refreshUser = useCallback(async () => {
+    const username = sessionStorage.getItem('username');
+    if (!username) return;
+    const { data, error } = await supabase.from('users').select('*').eq('username', username).maybeSingle();
+    if (error) return; // keep the current session if the database is unreachable
+    if (!data || data.status === 'inactive') logout();
+    else applyUser(data);
+  }, [applyUser, logout]);
+
   const login = async (username, password) => {
     try {
       const cleanId = username.trim();
@@ -194,7 +204,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, loading, updateSystemAccess }}>
+    <AuthContext.Provider value={{ user, login, logout, loading, updateSystemAccess, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

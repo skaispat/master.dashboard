@@ -17,10 +17,13 @@ const O2DModule = lazy(() => import("./pages/o2d/O2DModule"))
 // Health & Safety - self-contained module (session from the master login, own sidebar and routes)
 const HealthSafetyModule = lazy(() => import("./pages/health-safety/HealthSafetyModule"))
 
+// Billet Tracker - self-contained module (session from the master login, own sidebar and routes)
+const BilletModule = lazy(() => import("./pages/billet/BilletModule"))
+
 // Profile of the signed-in user (opened first after login)
 const ProfilePage = lazy(() => import("./pages/ProfilePage"))
 
-// Admin-only: which systems (Checklist/Documents/O2D/Health & Safety) each user can open
+// Admin-only: which systems (Checklist/Documents/O2D/Health & Safety/Billet Tracker) each user can open
 const SystemAccess = lazy(() => import("./pages/admin/SystemAccess"))
 
 // Checklist
@@ -353,6 +356,9 @@ function AppRoutes() {
 
         {/* --- Protected Health & Safety Module --- */}
         <Route path="health-safety/*" element={<ModuleRoute module="health-safety"><HealthSafetyModule /></ModuleRoute>} />
+
+        {/* --- Protected Billet Tracker Module --- */}
+        <Route path="billet/*" element={<ModuleRoute module="billet"><BilletModule /></ModuleRoute>} />
       </Route>
 
       {/* Catch all */}

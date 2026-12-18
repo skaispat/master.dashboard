@@ -94,7 +94,7 @@ const SubscriptionApproval = () => {
             {/* Unified Header */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white p-4 rounded-xl shadow-sm border border-gray-100">
                 <div>
-                    <h1 className="text-2xl font-bold text-gray-900">Subscription Approval</h1>
+                    <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">Subscription Approval</h1>
                     <p className="text-sm text-gray-500 mt-1">Review and approve pending subscription requests</p>
                 </div>
 

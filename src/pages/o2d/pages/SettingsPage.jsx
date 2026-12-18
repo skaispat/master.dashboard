@@ -282,7 +282,7 @@ export const SettingsPage = ({ initialTab = 'users', onTabChange }) => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-lg sm:text-2xl font-extrabold text-slate-900">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">
               System Settings & Administration
             </h1>
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#a81b1e] text-white">

@@ -9,7 +9,7 @@ import {
   CreditCard
 } from "lucide-react";
 import useAuthStore from "../store/authStore";
-import { MODULE_NAV_SCROLL } from "../../../components/ModuleLayout";
+import { MODULE_NAV_SCROLL, moduleNavItem, moduleNavIconTone } from "../../../components/ModuleLayout";
 
 interface SidebarProps {
   onClose?: () => void;
@@ -19,8 +19,13 @@ interface MenuItem {
   label: string;
   path?: string;
   icon?: React.ReactNode;
+  /** Route prefix that keeps this item highlighted (defaults to `path`) */
+  match?: string;
+  /** Highlight only on the exact path (used by Dashboard, whose path prefixes every other page) */
+  exact?: boolean;
   subItems?: MenuItem[];
 }
+
 
 const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
   const { currentUser } = useAuthStore();
@@ -32,11 +37,13 @@ const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
     {
       label: "Dashboard",
       path: "/documents/app",
+      exact: true,
       icon: <LayoutDashboard size={18} />,
     },
     {
       label: "Subscriptions",
       path: "/documents/app/subscription/all",
+      match: "/documents/app/subscription",
       icon: <CreditCard size={18} />,
     },
     {
@@ -69,19 +76,21 @@ const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
 
 
   const renderMenuItem = (item: MenuItem) => {
-    const isActiveLink = item.path && (location.pathname === item.path || (item.path !== '/' && location.pathname.startsWith(item.path)));
+    const current = location.pathname.replace(/\/+$/, '') || '/';
+    const base = item.match || item.path || '';
+    const isActiveLink = Boolean(item.path) && (item.exact
+      ? current === item.path
+      : current === base || current.startsWith(`${base}/`));
 
     return (
-      <div key={item.path || item.label} className="mb-1">
+      <div key={item.path || item.label}>
         <button
           onClick={() => handleNavigation(item.path!)}
-          className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg transition-colors ${isActiveLink
-            ? "bg-red-600 text-white shadow-sm font-bold"
-            : "text-gray-600 hover:text-red-600 hover:bg-red-50 font-bold"
-            }`}
+          className={`${moduleNavItem(Boolean(isActiveLink))} outline-none focus-visible:ring-2 focus-visible:ring-red-300 [-webkit-tap-highlight-color:transparent]`}
+          aria-current={isActiveLink ? 'page' : undefined}
         >
-          {item.icon}
-          <span className="text-sm whitespace-nowrap uppercase tracking-wider">{item.label}</span>
+          <span className={`flex shrink-0 ${moduleNavIconTone(item.label)}`}>{item.icon}</span>
+          <span className="whitespace-nowrap">{item.label}</span>
         </button>
       </div>
     );
@@ -91,18 +100,21 @@ const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
     <div className="flex flex-col h-full bg-white text-gray-800 border-r border-gray-100 font-sans">
       {/* Mobile Close Button */}
       {onClose && (
-        <div className="flex justify-end p-2 md:hidden flex-shrink-0">
+        <div className="flex h-14 shrink-0 items-center justify-between border-b border-gray-100 px-4 md:hidden">
+          <span className="text-xs font-black uppercase tracking-widest text-gray-900">Documents</span>
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all"
+            aria-label="Close menu"
+            className="-mr-1.5 rounded-lg p-2 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600"
           >
-            <X size={20} strokeWidth={3} />
+            <X size={18} />
           </button>
         </div>
       )}
 
       {/* Navigation */}
-      <div className={`${MODULE_NAV_SCROLL} pt-4 px-4 no-scrollbar`}>
+      <div className={`${MODULE_NAV_SCROLL} pt-3 px-3 no-scrollbar`}>
         {menuItems.map(item => renderMenuItem(item))}
       </div>
 

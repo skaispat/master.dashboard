@@ -439,7 +439,7 @@ export const DistributorPage = () => {
       <div className="flex items-start sm:items-center justify-between gap-3 sm:gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-lg sm:text-2xl font-extrabold text-slate-900">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">
               {isDistributor
                 ? 'My Dealers Network'
                 : isSalesRole
